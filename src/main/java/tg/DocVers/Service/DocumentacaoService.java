@@ -80,6 +80,7 @@ public class DocumentacaoService {
 
     // criar documentação do zero, com o DocInfo
     // Apenas o Polo pode criar uma documentação para eles
+    @Transactional
     public FullDocDTO createFullDocumentacao(String nomeDocumento, NewDocDTO newDocDTO, Long idInstituicao, MultipartFile arquivo) {
         DocInfoDTO docInfoDTO = docInfoService.create(nomeDocumento, idInstituicao);
         DocInfo docInfo = new DocInfo(docInfoDTO);
@@ -90,6 +91,7 @@ public class DocumentacaoService {
                         newDocDTO.tipo(),
                         newDocDTO.texto()));
 
+        // Retirar duplicidade
         documentacao.setNomeArquivo(setNomeArquivo(documentacao, idInstituicao));
 
         // Verificar se deve mandar o arquivo para o DOCKER
@@ -186,4 +188,6 @@ public class DocumentacaoService {
             return null;
         }
     }
+
+    private
 }

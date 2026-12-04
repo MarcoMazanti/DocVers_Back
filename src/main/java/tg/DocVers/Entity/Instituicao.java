@@ -5,6 +5,7 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import tg.DocVers.DTO.NewInstituicaoDTO;
+import tg.DocVers.DTO.NewInstituicaoMatrizDTO;
 
 import java.time.LocalDate;
 
@@ -18,7 +19,7 @@ public class Instituicao {
     @Id
     @GeneratedValue(strategy = GenerationType.AUTO)
     private Long id;
-    private Long idMatriz;
+    private Long idMatriz; // toda matriz possuirá este campo igual a 0, não podendo ser nulo
     private String nome;
     private String cnpj; // Campo único para identificar a empresa
     private String senha; // senha salva em hash
@@ -50,5 +51,13 @@ public class Instituicao {
         this.cnpj = newInstituicaoDTO.cnpj();
         this.senha = encriptarSenha ? encriptarHash(newInstituicaoDTO.senha()) : newInstituicaoDTO.senha();
         this.tokenPrefix = newInstituicaoDTO.tokenPrefix();
+    }
+
+    public Instituicao(NewInstituicaoMatrizDTO newInstituicaoMatrizDTO, boolean encriptarSenha) {
+        this.idMatriz = 0L;
+        this.nome = newInstituicaoMatrizDTO.nome();
+        this.cnpj = newInstituicaoMatrizDTO.cnpj();
+        this.senha = encriptarSenha ? encriptarHash(newInstituicaoMatrizDTO.senha()) : newInstituicaoMatrizDTO.senha();
+        this.tokenPrefix = newInstituicaoMatrizDTO.tokenPrefix();
     }
 }

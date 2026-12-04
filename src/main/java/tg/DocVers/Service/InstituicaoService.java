@@ -2,10 +2,7 @@ package tg.DocVers.Service;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
-import tg.DocVers.DTO.InstituicaoDTO;
-import tg.DocVers.DTO.LoginDTO;
-import tg.DocVers.DTO.NewInstituicaoDTO;
-import tg.DocVers.DTO.ResetSenhaDTO;
+import tg.DocVers.DTO.*;
 import tg.DocVers.Entity.Instituicao;
 import tg.DocVers.Exception.DadosInvalidosException;
 import tg.DocVers.Exception.RegistroInexistenteException;
@@ -36,9 +33,20 @@ public class InstituicaoService {
 
     public InstituicaoDTO create(NewInstituicaoDTO newInstituicaoDTO, Long idInstituicao) {
         if (newInstituicaoDTO == null || !newInstituicaoDTO.exist()) throw new DadosInvalidosException("Insira dados devidamente.");
+        if (instituicaoRepository.findByCnpj(newInstituicaoDTO.cnpj()).isPresent()) throw new SolicitacaoNegadaException("Já existe uma instituição com este CNPJ.");
         if (!Objects.equals(newInstituicaoDTO.idMatriz(), idInstituicao)) throw new SolicitacaoNegadaException("Apenas pode criar polos da Instituição Matriz.");
 
         Instituicao instituicao = new Instituicao(newInstituicaoDTO, true);
+        instituicaoRepository.save(instituicao);
+
+        return new InstituicaoDTO(instituicao);
+    }
+
+    public InstituicaoDTO createMatriz(NewInstituicaoMatrizDTO newInstituicaoMatrizDTO) {
+        if (newInstituicaoMatrizDTO == null || !newInstituicaoMatrizDTO.exist()) throw new DadosInvalidosException("Insira dados devidamente.");
+        if (instituicaoRepository.findByCnpj(newInstituicaoMatrizDTO.cnpj()).isPresent()) throw new SolicitacaoNegadaException("Já existe uma instituição com este CNPJ.");
+
+        Instituicao instituicao = new Instituicao(newInstituicaoMatrizDTO, true);
         instituicaoRepository.save(instituicao);
 
         return new InstituicaoDTO(instituicao);
