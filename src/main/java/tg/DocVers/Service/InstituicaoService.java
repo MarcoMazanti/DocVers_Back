@@ -69,7 +69,7 @@ public class InstituicaoService {
         if (instituicaoOpcional.isEmpty()) throw new RegistroInexistenteException("Instituição não encontrada.");
         Instituicao instituicao = instituicaoOpcional.get();
 
-        if (instituicao.getCnpj().equals(resetSenhaDTO.cnpj())) throw new DadosInvalidosException("CNPJ inválido.");
+        if (!instituicao.getCnpj().equals(resetSenhaDTO.cnpj())) throw new DadosInvalidosException("CNPJ inválido.");
 
         instituicao.setSenha(encriptarHash(resetSenhaDTO.senha()));
         instituicaoRepository.save(instituicao);
