@@ -5,10 +5,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import tg.DocVers.DTO.External.ErrorResponse;
-import tg.DocVers.Exception.DadosInvalidosException;
-import tg.DocVers.Exception.FileException;
-import tg.DocVers.Exception.RegistroInexistenteException;
-import tg.DocVers.Exception.SolicitacaoNegadaException;
+import tg.DocVers.Exception.*;
 
 import java.time.LocalDateTime;
 
@@ -46,5 +43,12 @@ public class GlobalExceptionHandler {
     public ResponseEntity<Object> handleGeneric(Exception ex) {
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(new ErrorResponse(HttpStatus.INTERNAL_SERVER_ERROR.value(), ex.getMessage(), LocalDateTime.now()));
+    }
+
+    // Erro 501 - Not Implemented
+    @ExceptionHandler(DevelopingException.class)
+    public ResponseEntity<Object> handleDevelopingException(DevelopingException ex) {
+        return ResponseEntity.status(HttpStatus.NOT_IMPLEMENTED)
+                .body(new ErrorResponse(HttpStatus.NOT_IMPLEMENTED.value(), ex.getMessage(), LocalDateTime.now()));
     }
 }
