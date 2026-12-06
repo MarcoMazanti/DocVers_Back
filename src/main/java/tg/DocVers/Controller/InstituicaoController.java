@@ -13,10 +13,6 @@ import tg.DocVers.Service.InstituicaoService;
 public class InstituicaoController {
     @Autowired
     private InstituicaoService instituicaoService;
-    @Value("${internal.id}")
-    private String internalId;
-    @Value("${internal.secret}")
-    private String internalSecret;
 
     @GetMapping("/polo/{idAlvo}")
     public ResponseEntity<InstituicaoDTO> getPoloInstituicao(@PathVariable Long idAlvo,
@@ -33,13 +29,7 @@ public class InstituicaoController {
 
     // Apenas Ação Interna, o cliente não pode criar Instituições Matriz
     @PostMapping("/create/matriz")
-    public ResponseEntity<InstituicaoDTO> createInstituicaoMatriz(@RequestBody NewInstituicaoMatrizDTO newInstituicaoMatrizDTO,
-                                                                  @RequestHeader("client_id") String clientId,
-                                                                  @RequestHeader("client_secret") String clientSecret) {
-        // Verificação de autenticação interna
-        if (!clientId.equals(internalId) || !clientSecret.equals(internalSecret)) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
-        }
+    public ResponseEntity<InstituicaoDTO> createInstituicaoMatriz(@RequestBody NewInstituicaoMatrizDTO newInstituicaoMatrizDTO) {
         return ResponseEntity.ok(instituicaoService.createMatriz(newInstituicaoMatrizDTO));
     }
 
@@ -50,14 +40,12 @@ public class InstituicaoController {
 
     @PostMapping("/reset/senha")
     public ResponseEntity<InstituicaoDTO> resetSenha(@RequestAttribute("idInstituicao") Long idInstituicao,
-                                                     @RequestHeader("token") String token,
                                                      @RequestBody ResetSenhaDTO resetSenhaDTO) {
-        return ResponseEntity.ok(instituicaoService.resetSenha(idInstituicao, token, resetSenhaDTO));
+        return ResponseEntity.ok(instituicaoService.resetSenha(idInstituicao, resetSenhaDTO));
     }
 
-    @PostMapping("/reset/token")
-    public ResponseEntity<String> resetToken(@RequestAttribute("idInstituicao") Long idInstituicao,
-                                                  @RequestParam("tokenPrefix") String tokenPrefix) {
-        return ResponseEntity.ok(instituicaoService.resetToken(idInstituicao, tokenPrefix));
+    @PostMapping("/reset/secret")
+    public ResponseEntity<CredencialDTO> resetSecret(@RequestAttribute("idInstituicao") Long idInstituicao) {
+        return ResponseEntity.ok(instituicaoService.resetSecret(idInstituicao));
     }
 }

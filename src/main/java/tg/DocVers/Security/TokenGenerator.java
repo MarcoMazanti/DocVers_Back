@@ -10,7 +10,7 @@ import org.springframework.stereotype.Component;
 public class TokenGenerator {
     private static final PasswordGenerator generator = new PasswordGenerator();
 
-    public static String gerarToken(String prefix) {
+    public static String gerarToken(int quantidade) {
         // Regras de obrigatoriedade
         CharacterRule upper = new CharacterRule(EnglishCharacterData.UpperCase, 1);
         CharacterRule lower = new CharacterRule(EnglishCharacterData.LowerCase, 1);
@@ -22,7 +22,6 @@ public class TokenGenerator {
             public String getCharacters() { return "!@$%^&*()-_=+[{}|;:,.<>]"; }
         }, 1);
 
-        String randomPart = generator.generatePassword(35, upper, lower, digit, special);
-        return prefix + randomPart;
+        return generator.generatePassword(quantidade, upper, lower, digit, special);
     }
 }

@@ -7,13 +7,13 @@ import tg.DocVers.Entity.SituacaoEmpresa;
 
 import java.time.LocalDate;
 
-public record InstituicaoDTO(Long id, Long idMatriz, String nome, String cnpj, String tokenPrefix, SituacaoEmpresa situacao, LocalDate dataContrato, LocalDate dataLimiteContrato) {
+public record InstituicaoDTO(Long id, Long idMatriz, String nome, String cnpj, String clientId, SituacaoEmpresa situacao, LocalDate dataContrato, LocalDate dataLimiteContrato) {
     @JsonCreator
     public InstituicaoDTO(@JsonProperty("id") Long id,
                           @JsonProperty("idMatriz") Long idMatriz,
                           @JsonProperty("nome") String nome,
                           @JsonProperty("cnpj") String cnpj,
-                          @JsonProperty("tokenPrefix") String tokenPrefix,
+                          @JsonProperty("clientId") String clientId,
                           @JsonProperty("situacao") SituacaoEmpresa situacao,
                           @JsonProperty("dataContrato") LocalDate dataContrato,
                           @JsonProperty("dataLimiteContrato") LocalDate dataLimiteContrato) {
@@ -21,7 +21,7 @@ public record InstituicaoDTO(Long id, Long idMatriz, String nome, String cnpj, S
         this.idMatriz = idMatriz;
         this.nome = nome;
         this.cnpj = cnpj;
-        this.tokenPrefix = tokenPrefix;
+        this.clientId = clientId;
         this.situacao = situacao;
         this.dataContrato = dataContrato;
         this.dataLimiteContrato = dataLimiteContrato;
@@ -33,7 +33,7 @@ public record InstituicaoDTO(Long id, Long idMatriz, String nome, String cnpj, S
                 instituicao.getIdMatriz(),
                 instituicao.getNome(),
                 instituicao.getCnpj(),
-                instituicao.getTokenPrefix(),
+                instituicao.getClientId(),
                 instituicao.getSituacao(),
                 instituicao.getDataContrato(),
                 instituicao.getDataLimiteContrato());

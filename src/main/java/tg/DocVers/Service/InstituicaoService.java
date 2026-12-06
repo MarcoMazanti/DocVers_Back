@@ -9,6 +9,7 @@ import tg.DocVers.Exception.RegistroInexistenteException;
 import tg.DocVers.Exception.SolicitacaoNegadaException;
 import tg.DocVers.Repository.InstituicaoRepository;
 
+import java.security.SecureRandom;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -63,12 +64,11 @@ public class InstituicaoService {
         return new InstituicaoDTO(instituicaoOpcional.get());
     }
 
-    public InstituicaoDTO resetSenha(Long idInstituicao, String token, ResetSenhaDTO resetSenhaDTO) {
+    public InstituicaoDTO resetSenha(Long idInstituicao, ResetSenhaDTO resetSenhaDTO) {
         Optional<Instituicao> instituicaoOpcional = instituicaoRepository.findById(idInstituicao);
         if (instituicaoOpcional.isEmpty()) throw new RegistroInexistenteException("Instituição não encontrada.");
         Instituicao instituicao = instituicaoOpcional.get();
 
-        if (!validarHash(token, instituicao.getToken())) throw new DadosInvalidosException("Token inválido.");
         if (instituicao.getCnpj().equals(resetSenhaDTO.cnpj())) throw new DadosInvalidosException("CNPJ inválido.");
 
         instituicao.setSenha(encriptarHash(resetSenhaDTO.senha()));
@@ -77,18 +77,30 @@ public class InstituicaoService {
         return new InstituicaoDTO(instituicao);
     }
 
-    public String resetToken(Long idInstituicao, String tokenPrefix) {
-        if (tokenPrefix == null) throw new DadosInvalidosException("Token prefix não informado.");
+    public InstituicaoDTO authCredencial(String clientId, String clientSecret) {
+        Optional<Instituicao> optionalInstituicao = instituicaoRepository.findByClientId(clientId);
+        if (optionalInstituicao.isEmpty()) throw new DadosInvalidosException("Insira um token válido.");
 
+        Instituicao instituicao = optionalInstituicao.get();
+        if (!validarHash(clientSecret, instituicao.getClientSecret())) throw new SolicitacaoNegadaException("Credenciais incorretas.");
+
+        return new InstituicaoDTO(instituicao);
+    }
+
+    public CredencialDTO resetSecret(Long idInstituicao) {
         Optional<Instituicao> instituicaoOpcional = instituicaoRepository.findById(idInstituicao);
         if (instituicaoOpcional.isEmpty()) throw new RegistroInexistenteException("Instituição não encontrada.");
         Instituicao instituicao = instituicaoOpcional.get();
 
-        String tokenPuro = gerarToken(tokenPrefix);
-        instituicao.setToken(encriptarHash(tokenPuro));
-        instituicao.setTokenPrefix(tokenPrefix);
+        SecureRandom secureRandom = new SecureRandom();
+
+        String clientId = gerarToken(secureRandom.nextInt(15));
+        String clientSecret = gerarToken(secureRandom.nextInt(35));
+
+        instituicao.setClientId(clientId);
+        instituicao.setClientSecret(encriptarHash(clientSecret));
         instituicaoRepository.save(instituicao);
 
-        return instituicao.getToken();
+        return new CredencialDTO(clientId, clientSecret);
     }
 }

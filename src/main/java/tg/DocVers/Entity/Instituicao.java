@@ -23,8 +23,8 @@ public class Instituicao {
     private String nome;
     private String cnpj; // Campo único para identificar a empresa
     private String senha; // senha salva em hash
-    private String token; // token gerado de forma aleatória e armazenado em hash, o token puro deve ter no mínimo 45 caracteres
-    private String tokenPrefix; // prefixo determinado pela empresa
+    private String clientId; // token gerado de forma aleatória, serve para identificar o usuário no banco no momento de autentica na API, o token deve ter 15 caracteres
+    private String clientSecret; // token gerado de forma aleatória e armazenado em hash, o token puro deve ter 35 caracteres
     @Enumerated(EnumType.STRING)
     private SituacaoEmpresa situacao;
     private LocalDate dataContrato;
@@ -37,12 +37,11 @@ public class Instituicao {
     // Possível funcionalidade: enviar um e-mail para a empresa informando a troca do token via KAFKA
 
 
-    public Instituicao(Long idMatriz, String nome, String cnpj, String senha, String tokenPrefix) {
+    public Instituicao(Long idMatriz, String nome, String cnpj, String senha) {
         this.idMatriz = idMatriz;
         this.nome = nome;
         this.cnpj = cnpj;
         this.senha = senha;
-        this.tokenPrefix = tokenPrefix;
     }
 
     public Instituicao(NewInstituicaoDTO newInstituicaoDTO, boolean encriptarSenha) {
@@ -50,7 +49,6 @@ public class Instituicao {
         this.nome = newInstituicaoDTO.nome();
         this.cnpj = newInstituicaoDTO.cnpj();
         this.senha = encriptarSenha ? encriptarHash(newInstituicaoDTO.senha()) : newInstituicaoDTO.senha();
-        this.tokenPrefix = newInstituicaoDTO.tokenPrefix();
     }
 
     public Instituicao(NewInstituicaoMatrizDTO newInstituicaoMatrizDTO, boolean encriptarSenha) {
@@ -58,6 +56,5 @@ public class Instituicao {
         this.nome = newInstituicaoMatrizDTO.nome();
         this.cnpj = newInstituicaoMatrizDTO.cnpj();
         this.senha = encriptarSenha ? encriptarHash(newInstituicaoMatrizDTO.senha()) : newInstituicaoMatrizDTO.senha();
-        this.tokenPrefix = newInstituicaoMatrizDTO.tokenPrefix();
     }
 }

@@ -9,4 +9,5 @@ import java.util.Optional;
 @Repository
 public interface InstituicaoRepository extends JpaRepository<Instituicao, Long> {
     Optional<Instituicao> findByCnpj(String cnpj);
+    Optional<Instituicao> findByClientId(String clientId);
 }
