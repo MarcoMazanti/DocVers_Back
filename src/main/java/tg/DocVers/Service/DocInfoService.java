@@ -53,10 +53,16 @@ public class DocInfoService {
         Instituicao instituicaoDoc = instituicaoRepository.findById(docInfo.getIdInstituicao()).orElseThrow(() -> new RegistroInexistenteException("Não foi encontrado nenhuma instituição com o ID informado."));
         Instituicao instituicaoUser = instituicaoRepository.findById(idInstituicao).orElseThrow(() -> new RegistroInexistenteException("Não foi encontrado nenhuma instituição com o ID informado."));
 
+        boolean ehDono = Objects.equals(docInfo.getIdInstituicao(), idInstituicao);
+        boolean ehMatrizDoDono = Objects.equals(instituicaoDoc.getIdMatriz(), idInstituicao);
+        boolean ehPoloIrmao = docInfo.isPublicoInstituicao()
+                && instituicaoDoc.getIdMatriz() != null
+                && instituicaoDoc.getIdMatriz() != 0L
+                && Objects.equals(instituicaoDoc.getIdMatriz(), instituicaoUser.getIdMatriz());
 
-        if (!Objects.equals(docInfo.getIdInstituicao(), idInstituicao) ||
-                !Objects.equals(instituicaoDoc.getIdMatriz(), idInstituicao) ||
-                !(docInfo.isPublicoInstituicao() && instituicaoDoc.getIdMatriz().equals(instituicaoUser.getIdMatriz()))) throw new SolicitacaoNegadaException("Não é possível obter os dados de documentação de uma instituição diferente da que foi informada.");
+        if (!(ehDono || ehMatrizDoDono || ehPoloIrmao)) {
+            throw new SolicitacaoNegadaException("Não é possível obter os dados de documentação de uma instituição diferente da que foi informada.");
+        }
 
         List<String> tags = tagService.getTagsOfDocInfo(docInfo.getId(), idInstituicao);
 
