@@ -12,6 +12,7 @@ import tg.DocVers.Repository.InstituicaoRepository;
 import tg.DocVers.Repository.TagRepository;
 
 import java.util.List;
+import java.util.Objects;
 
 @Service
 public class TagService {
@@ -64,17 +65,29 @@ public class TagService {
     }
 
     public List<String> getTagsOfDocInfo(Long idDocInfo, Long idInstituicao) {
-        Instituicao instituicao = instituicaoRepository.findById(idInstituicao).orElseThrow(() -> new RegistroInexistenteException("Não foi encontrado a Instituição com este ID."));
+        Instituicao instituicao = instituicaoRepository.findById(idInstituicao)
+                .orElseThrow(() -> new RegistroInexistenteException("Não foi encontrado a Instituição com este ID."));
 
-        DocInfo docInfo = docInfoRepository.findById(idDocInfo).orElseThrow(() -> new RegistroInexistenteException("Não foi encontrado o DocInfo com este ID."));
+        DocInfo docInfo = docInfoRepository.findById(idDocInfo)
+                .orElseThrow(() -> new RegistroInexistenteException("Não foi encontrado o DocInfo com este ID."));
 
-        Instituicao instituicaoDoc = instituicaoRepository.findById(docInfo.getIdInstituicao()).orElseThrow(() -> new RegistroInexistenteException("Não foi encontrado a Instituição do DocInfo com este ID."));
+        Instituicao instituicaoDoc = instituicaoRepository.findById(docInfo.getIdInstituicao())
+                .orElseThrow(() -> new RegistroInexistenteException("Não foi encontrado a Instituição do DocInfo com este ID."));
 
-        if (!instituicaoDoc.getIdMatriz().equals(instituicao.getIdMatriz()) ||
-                !instituicaoDoc.getIdMatriz().equals(docInfo.getIdInstituicao()) ||
-                !instituicaoDoc.getId().equals(instituicao.getId()) ||
-                !instituicaoDoc.getId().equals(instituicao.getIdMatriz())) throw new SolicitacaoNegadaException("O DocInfo não pertence a esta Instituição.");
+        if (!podeAcessar(docInfo, instituicaoDoc, instituicao))
+            throw new SolicitacaoNegadaException("O DocInfo não pertence a esta Instituição.");
 
         return tagRepository.findTagsByIdDocInfoAndIdInstituicao(idDocInfo, idInstituicao);
+    }
+
+    private boolean podeAcessar(DocInfo docInfo, Instituicao instituicaoDoc, Instituicao solicitante) {
+        boolean ehDono = Objects.equals(docInfo.getIdInstituicao(), solicitante.getId());
+        boolean ehMatrizDoDono = Objects.equals(instituicaoDoc.getIdMatriz(), solicitante.getId());
+        boolean ehPoloIrmao = docInfo.isPublicoInstituicao()
+                && instituicaoDoc.getIdMatriz() != null
+                && instituicaoDoc.getIdMatriz() != 0L
+                && Objects.equals(instituicaoDoc.getIdMatriz(), solicitante.getIdMatriz());
+
+        return ehDono || ehMatrizDoDono || ehPoloIrmao;
     }
 }
