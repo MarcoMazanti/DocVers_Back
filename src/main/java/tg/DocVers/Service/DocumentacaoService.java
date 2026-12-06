@@ -21,6 +21,7 @@ import java.io.File;
 import java.io.IOException;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.logging.Logger;
 
@@ -54,7 +55,7 @@ public class DocumentacaoService {
         Documentacao documentacao = documentacaoOptional.get();
 
         // Valida se a informação da documentação pertence a respetiva instituição informada
-        docInfoService.getDocInfo(documentacao.getIdDocInfo(), idInstituicao);
+        docInfoService.getDocInfo(idInstituicao, documentacao.getIdDocInfo());
 
         return documentacao;
     }
@@ -62,7 +63,7 @@ public class DocumentacaoService {
     // obter todas as documentações por idDocInfo
     public List<Documentacao> getDocumentacoesByIdDocInfo(Long idDocInfo, Long idInstituicao) {
         // Valida se a informação da documentação pertence a respetiva instituição informada
-        docInfoService.getDocInfo(idDocInfo, idInstituicao);
+        docInfoService.getDocInfo(idInstituicao, idDocInfo);
 
         List<Documentacao> documentacaoList = documentacaoRepository.findAllByIdDocInfo(idDocInfo);
 
@@ -72,10 +73,9 @@ public class DocumentacaoService {
     }
 
     public File getFileFromDocker(String nomeArquivo, Long idInstituicao) {
-        if (nomeArquivo.contains(idInstituicao.toString()))
-            return dockerService.getFileFromDocker(nomeArquivo);
-        else
-            return null;
+        if (!podeLerArquivo(nomeArquivo, idInstituicao)) return null;
+
+        return dockerService.getFileFromDocker(nomeArquivo);
     }
 
     // criar documentação do zero, com o DocInfo
@@ -97,11 +97,11 @@ public class DocumentacaoService {
         // Verificar se deve mandar o arquivo para o DOCKER
         if (!newDocDTO.tipo().equals(TipoDocumento.REGISTRO_INTERNO)) {
             try {
-                // Tratativa do arquivo para salvar
                 File arquivoDocker = new File(documentacao.getNomeArquivo());
-                arquivo.transferTo(arquivoDocker);
+                File pasta = arquivoDocker.getParentFile();
+                if (pasta != null) pasta.mkdirs();
+                arquivo.transferTo(arquivoDocker.getAbsoluteFile());
 
-                // Envio do arquivoDocker ao docker
                 dockerService.sendFileToDocker(arquivoDocker);
             } catch (IOException e) {
                 throw new FileException("Erro ao tratar o arquivo para o Docker");
@@ -116,40 +116,34 @@ public class DocumentacaoService {
     // Apenas o Polo pode criar uma documentação para eles
     @Transactional
     public Documentacao createDocumentacao(NewDocDTO newDocDTO, Long idInstituicao, MultipartFile arquivo) {
-        // Valida se a informação da documentação pertence a respectiva instituição informada
-        docInfoService.getDocInfo(newDocDTO.idDocInfo(), idInstituicao);
+        docInfoService.getDocInfo(idInstituicao, newDocDTO.idDocInfo());
 
-        // Valida se a extensão informada bate com a do arquivo
-        String nomeOriginal = arquivo.getOriginalFilename();
-        String extensao = nomeOriginal != null ? nomeOriginal.substring(nomeOriginal.lastIndexOf(".")) : ""; // previne a pessoa inserir nome_arquivo.pdf.exe
+        boolean registroInterno = newDocDTO.tipo().equals(TipoDocumento.REGISTRO_INTERNO);
+        if (!registroInterno) validarArquivo(arquivo, newDocDTO.tipo());
 
-        if (!extensao.equals("." + newDocDTO.tipo().toString().toLowerCase())) throw new SolicitacaoNegadaException("Extensão do arquivo não corresponde ao tipo informado.");
-
-        // Deve adicionar mais 1 na versão do DocInfo
         docInfoService.incrementDocInfoVersion(newDocDTO.idDocInfo(), idInstituicao);
 
-        Documentacao documentacao = new Documentacao(
+        Documentacao documentacao = documentacaoRepository.save(new Documentacao(
                 newDocDTO.idDocInfo(),
                 newDocDTO.tipo(),
-                newDocDTO.texto());
+                newDocDTO.texto()));
 
         documentacao.setNomeArquivo(setNomeArquivo(documentacao, idInstituicao));
 
-        // Verificar se deve mandar o arquivo para o DOCKER
-        if (!newDocDTO.tipo().equals(TipoDocumento.REGISTRO_INTERNO)) {
+        if (!registroInterno) {
             try {
-                // Tratativa do arquivo para salvar
                 File arquivoDocker = new File(documentacao.getNomeArquivo());
-                arquivo.transferTo(arquivoDocker);
+                File pasta = arquivoDocker.getParentFile();
+                if (pasta != null) pasta.mkdirs();
+                arquivo.transferTo(arquivoDocker.getAbsoluteFile());
 
-                // Envio do arquivoDocker ao docker
                 dockerService.sendFileToDocker(arquivoDocker);
             } catch (IOException e) {
                 throw new FileException("Erro ao tratar o arquivo para o Docker");
             }
         }
 
-        return documentacaoRepository.save(documentacao);
+        return documentacao;
     }
 
     // deletar documentações do mesmo DocInfo, não todos
@@ -176,9 +170,53 @@ public class DocumentacaoService {
         docInfoService.decrementDocInfoVersion(idDocInfo, idInstituicao);
     }
 
+    private boolean podeLerArquivo(String nomeArquivo, Long idInstituicao) {
+        if (nomeArquivo == null || idInstituicao == null) return false;
+
+        String[] partes = nomeArquivo.split("/");
+        // idMatriz/idInstituicao/idDocInfo/arquivo
+        if (partes.length != 4) return false;
+
+        // Bloqueia path traversal ("../") e segmentos vazios
+        for (String parte : partes) {
+            if (parte.isBlank() || parte.equals(".") || parte.equals("..")) return false;
+        }
+
+        String id = idInstituicao.toString();
+        boolean ehMatrizDaPasta = partes[0].equals(id);
+        boolean ehDonaDaPasta = partes[1].equals(id);
+
+        return ehMatrizDaPasta || ehDonaDaPasta;
+    }
+
+    private void validarArquivo(MultipartFile arquivo, TipoDocumento tipo) {
+        if (arquivo == null || arquivo.isEmpty())
+            throw new SolicitacaoNegadaException("É necessário enviar um arquivo para este tipo de documentação.");
+
+        String nome = arquivo.getOriginalFilename();
+        int ponto = nome == null ? -1 : nome.lastIndexOf('.');
+        if (ponto < 0 || ponto == nome.length() - 1)
+            throw new SolicitacaoNegadaException("O arquivo precisa ter extensão.");
+
+        // lastIndexOf pega só o último trecho: "relatorio.pdf.exe" vira ".exe" e é recusado
+        String extensao = nome.substring(ponto).toLowerCase();
+
+        if (!extensoesPermitidas(tipo).contains(extensao))
+            throw new SolicitacaoNegadaException("Extensão do arquivo não corresponde ao tipo informado.");
+    }
+
+    private static Set<String> extensoesPermitidas(TipoDocumento tipo) {
+        return switch (tipo) {
+            case PDF -> Set.of(".pdf");
+            case WORD -> Set.of(".doc", ".docx");
+            case EXCEL -> Set.of(".xls", ".xlsx");
+            default -> Set.of();
+        };
+    }
+
     private String setNomeArquivo(Documentacao documentacao, Long idInstituicao) {
         if (documentacao.getTipo() != TipoDocumento.REGISTRO_INTERNO) {
-            DocInfoDTO docInfoDTO = docInfoService.getDocInfo(documentacao.getIdDocInfo(), idInstituicao);
+            DocInfoDTO docInfoDTO = docInfoService.getDocInfo(idInstituicao, documentacao.getIdDocInfo());
             DocInfo docInfo = new DocInfo(docInfoDTO);
 
             Instituicao instituicao = instituicaoRepository.findById(idInstituicao).orElseThrow(() -> new RegistroInexistenteException("Não foi encontrado nenhuma instituição com o ID informado."));

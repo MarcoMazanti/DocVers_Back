@@ -41,7 +41,7 @@ public class TagTest {
     @InjectMocks
     private TagService tagService;
 
-    // ------------------------------------------------------------------ helpers
+    // ------------------------------------------------------------------ apoio
 
     // Para o TagService, "ser matriz" significa idMatriz == id (é isso que o service valida)
     private Instituicao matriz(Long id) {
