@@ -53,7 +53,7 @@ public class InterceptorGeneral implements HandlerInterceptor {
         try {
             InstituicaoDTO instituicaoDTO = instituicaoService.authCredencial(clientId, clientSecret);
 
-            instituicaoDTO = (!Objects.equals(instituicaoDTO.idMatriz(), instituicaoDTO.id())) ? new InstituicaoDTO(instituicaoRepository.getReferenceById(instituicaoDTO.idMatriz())) : instituicaoDTO;
+            instituicaoDTO = (!Objects.equals(instituicaoDTO.idMatriz(), instituicaoDTO.id()) && instituicaoDTO.idMatriz() != 0L) ? new InstituicaoDTO(instituicaoRepository.getReferenceById(instituicaoDTO.idMatriz())) : instituicaoDTO;
 
             Contrato contrato = contratoRepository.findByIdInstituicao(instituicaoDTO.idMatriz()).orElseThrow(() -> new SolicitacaoNegadaException("Contrato não encontrado."));
             if (!contrato.getStatus().equals(StatusContrato.ATIVO)) throw new SolicitacaoNegadaException("Contrato não ativo.");
