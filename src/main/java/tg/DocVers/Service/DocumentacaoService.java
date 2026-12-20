@@ -13,12 +13,13 @@ import tg.DocVers.Entity.Instituicao;
 import tg.DocVers.Entity.TipoDocumento;
 import tg.DocVers.Exception.FileException;
 import tg.DocVers.Exception.RegistroInexistenteException;
+import tg.DocVers.Exception.SolicitacaoInvalidaException;
 import tg.DocVers.Exception.SolicitacaoNegadaException;
+import tg.DocVers.Repository.DocInfoRepository;
 import tg.DocVers.Repository.DocumentacaoRepository;
 import tg.DocVers.Repository.InstituicaoRepository;
 
 import java.io.File;
-import java.io.IOException;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -30,11 +31,13 @@ public class DocumentacaoService {
     @Autowired
     private DocumentacaoRepository documentacaoRepository;
     @Autowired
+    private DocInfoRepository docInfoRepository;
+    @Autowired
     private InstituicaoRepository instituicaoRepository;
     @Autowired
     private DocInfoService docInfoService;
     @Autowired
-    private DockerService dockerService;
+    private DocFileService docFileService;
     @Autowired
     private TagService tagService;
 
@@ -72,16 +75,23 @@ public class DocumentacaoService {
         return documentacaoList;
     }
 
-    public File getFileFromDocker(String nomeArquivo, Long idInstituicao) {
-        if (!podeLerArquivo(nomeArquivo, idInstituicao)) return null;
+    public File getFileFromDocker(UUID id, Long idInstituicao) {
+        Documentacao documentacao = documentacaoRepository.findById(id)
+                .orElseThrow(() -> new RegistroInexistenteException("Não foi encontrado um documento com o id " + id));
+        docInfoService.getDocInfo(idInstituicao, documentacao.getIdDocInfo());
+        if (documentacao.getTipo().equals(TipoDocumento.REGISTRO_INTERNO)) throw new SolicitacaoInvalidaException("Esta documentação é interna, utilizar o outro endpoint.");
+        if (!podeLerArquivo(documentacao.getNomeArquivo(), idInstituicao)) return null;
 
-        return dockerService.getFileFromDocker(nomeArquivo);
+
+        // Envia idMatriz/idInstituicao/idDocInfo/arquivo
+        return docFileService.getFileFromDocker(documentacao.getNomeArquivo());
     }
 
     // criar documentação do zero, com o DocInfo
     // Apenas o Polo pode criar uma documentação para eles
     @Transactional
     public FullDocDTO createFullDocumentacao(String nomeDocumento, NewDocDTO newDocDTO, Long idInstituicao, MultipartFile arquivo) {
+        if (newDocDTO.tipo() != TipoDocumento.REGISTRO_INTERNO) validarArquivo(arquivo, newDocDTO.tipo());
         DocInfoDTO docInfoDTO = docInfoService.create(nomeDocumento, idInstituicao);
         DocInfo docInfo = new DocInfo(docInfoDTO);
 
@@ -92,21 +102,11 @@ public class DocumentacaoService {
                         newDocDTO.texto()));
 
         // Retirar duplicidade
-        documentacao.setNomeArquivo(setNomeArquivo(documentacao, idInstituicao));
+        documentacao.setNomeArquivo(setNomeArquivo(documentacao, idInstituicao, arquivo));
 
         // Verificar se deve mandar o arquivo para o DOCKER
-        if (!newDocDTO.tipo().equals(TipoDocumento.REGISTRO_INTERNO)) {
-            try {
-                File arquivoDocker = new File(documentacao.getNomeArquivo());
-                File pasta = arquivoDocker.getParentFile();
-                if (pasta != null) pasta.mkdirs();
-                arquivo.transferTo(arquivoDocker.getAbsoluteFile());
-
-                dockerService.sendFileToDocker(arquivoDocker);
-            } catch (IOException e) {
-                throw new FileException("Erro ao tratar o arquivo para o Docker");
-            }
-        }
+        if (!newDocDTO.tipo().equals(TipoDocumento.REGISTRO_INTERNO))
+            docFileService.sendFileToDocker(documentacao.getNomeArquivo(), arquivo);
 
         List<String> tags = tagService.getTagsOfDocInfo(docInfoDTO.id(), idInstituicao);
         return new FullDocDTO(new DocInfoDTO(docInfo, tags), List.of(documentacao));
@@ -116,7 +116,7 @@ public class DocumentacaoService {
     // Apenas o Polo pode criar uma documentação para eles
     @Transactional
     public Documentacao createDocumentacao(NewDocDTO newDocDTO, Long idInstituicao, MultipartFile arquivo) {
-        docInfoService.getDocInfo(idInstituicao, newDocDTO.idDocInfo());
+        docInfoService.exigirDono(newDocDTO.idDocInfo(), idInstituicao);
 
         boolean registroInterno = newDocDTO.tipo().equals(TipoDocumento.REGISTRO_INTERNO);
         if (!registroInterno) validarArquivo(arquivo, newDocDTO.tipo());
@@ -128,20 +128,9 @@ public class DocumentacaoService {
                 newDocDTO.tipo(),
                 newDocDTO.texto()));
 
-        documentacao.setNomeArquivo(setNomeArquivo(documentacao, idInstituicao));
+        documentacao.setNomeArquivo(setNomeArquivo(documentacao, idInstituicao, arquivo));
 
-        if (!registroInterno) {
-            try {
-                File arquivoDocker = new File(documentacao.getNomeArquivo());
-                File pasta = arquivoDocker.getParentFile();
-                if (pasta != null) pasta.mkdirs();
-                arquivo.transferTo(arquivoDocker.getAbsoluteFile());
-
-                dockerService.sendFileToDocker(arquivoDocker);
-            } catch (IOException e) {
-                throw new FileException("Erro ao tratar o arquivo para o Docker");
-            }
-        }
+        if (!registroInterno) docFileService.sendFileToDocker(documentacao.getNomeArquivo(), arquivo);
 
         return documentacao;
     }
@@ -149,11 +138,12 @@ public class DocumentacaoService {
     // deletar documentações do mesmo DocInfo, não todos
     // Apenas o Polo pode deletar as suas documentações
     public void deleteListOfDocumentacao(List<UUID> listId, Long idDocInfo, Long idInstituicao) {
+        docInfoService.exigirDono(idDocInfo, idInstituicao);
         List<Documentacao> documentacaoList = documentacaoRepository.findAllByIdDocInfoAndIdEmpresaAndId(listId, idDocInfo, idInstituicao);
 
         documentacaoList.forEach(documentacao -> {
             if (!documentacao.getTipo().equals(TipoDocumento.REGISTRO_INTERNO)) {
-                dockerService.deleteFileFromDocker(documentacao.getNomeArquivo());
+                docFileService.deleteFileFromDocker(documentacao.getNomeArquivo());
             }
         });
 
@@ -214,14 +204,17 @@ public class DocumentacaoService {
         };
     }
 
-    private String setNomeArquivo(Documentacao documentacao, Long idInstituicao) {
+    private String setNomeArquivo(Documentacao documentacao, Long idInstituicao, MultipartFile arquivo) {
         if (documentacao.getTipo() != TipoDocumento.REGISTRO_INTERNO) {
             DocInfoDTO docInfoDTO = docInfoService.getDocInfo(idInstituicao, documentacao.getIdDocInfo());
             DocInfo docInfo = new DocInfo(docInfoDTO);
 
             Instituicao instituicao = instituicaoRepository.findById(idInstituicao).orElseThrow(() -> new RegistroInexistenteException("Não foi encontrado nenhuma instituição com o ID informado."));
 
-            return instituicao.getIdMatriz() + "/" +docInfo.getIdInstituicao().toString() + "/" + documentacao.getIdDocInfo().toString() + "/" + documentacao.getId() + "." + documentacao.getTipo().toString().toLowerCase();
+            String nomeOriginal = arquivo == null ? null : arquivo.getOriginalFilename();
+            int ponto = nomeOriginal == null ? -1 : nomeOriginal.lastIndexOf('.');
+            String extensao = ponto >= 0 ? nomeOriginal.substring(ponto).toLowerCase() : "";
+            return instituicao.getIdMatriz() + "/" + docInfo.getIdInstituicao() + "/" + documentacao.getIdDocInfo() + "/" + documentacao.getId() + extensao;
         } else {
             return null;
         }

@@ -1,9 +1,11 @@
 package tg.DocVers;
 
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
@@ -12,11 +14,10 @@ import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
 import tg.DocVers.DTO.CredencialDTO;
 import tg.DocVers.DTO.InstituicaoDTO;
-import tg.DocVers.DTO.LoginDTO;
 import tg.DocVers.DTO.NewInstituicaoDTO;
 import tg.DocVers.DTO.NewInstituicaoMatrizDTO;
-import tg.DocVers.DTO.ResetSenhaDTO;
 import tg.DocVers.Entity.Instituicao;
+import tg.DocVers.Entity.SituacaoEmpresa;
 import tg.DocVers.Exception.DadosInvalidosException;
 import tg.DocVers.Exception.RegistroInexistenteException;
 import tg.DocVers.Exception.SolicitacaoNegadaException;
@@ -29,7 +30,6 @@ import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.*;
 import static tg.DocVers.Security.ManagementHash.encriptarHash;
 import static tg.DocVers.Security.ManagementHash.validarHash;
@@ -39,10 +39,12 @@ import static tg.DocVers.Security.ManagementHash.validarHash;
 public class InstituicaoTest {
     private static final Long ID_MATRIZ = 1L;
     private static final Long ID_POLO = 2L;
+    private static final Long ID_ENDERECO = 10L;
     private static final String CNPJ_MATRIZ = "12345678000199";
     private static final String CNPJ_POLO = "99999999000100";
-    private static final String SENHA = "Senha@123";
-    private static final String SENHA_HASH = encriptarHash(SENHA);
+    private static final String CNPJ_POLO_FORMATADO = "99.999.999/0001-00";
+    private static final String EMAIL = "contato@instituicao.com.br";
+    private static final String TELEFONE = "11999999999";
 
     @Mock
     private InstituicaoRepository instituicaoRepository;
@@ -56,9 +58,11 @@ public class InstituicaoTest {
         Instituicao matriz = new Instituicao();
         matriz.setId(ID_MATRIZ);
         matriz.setIdMatriz(0L);
-        matriz.setNome("Matriz");
+        matriz.setNomeFantasia("Matriz");
+        matriz.setRazaoSocial("Matriz LTDA");
         matriz.setCnpj(CNPJ_MATRIZ);
-        matriz.setSenha(SENHA_HASH);
+        matriz.setEmailInstitucional(EMAIL);
+        matriz.setSituacao(SituacaoEmpresa.ATIVA);
         return matriz;
     }
 
@@ -66,33 +70,40 @@ public class InstituicaoTest {
         Instituicao polo = new Instituicao();
         polo.setId(ID_POLO);
         polo.setIdMatriz(ID_MATRIZ);
-        polo.setNome("Polo Norte");
+        polo.setNomeFantasia("Polo Norte");
+        polo.setRazaoSocial("Polo Norte LTDA");
         polo.setCnpj(CNPJ_POLO);
-        polo.setSenha(SENHA_HASH);
+        polo.setEmailInstitucional(EMAIL);
+        polo.setSituacao(SituacaoEmpresa.ATIVA);
         return polo;
+    }
+
+    private NewInstituicaoDTO novoPoloDto(String cnpj) {
+        return new NewInstituicaoDTO(ID_MATRIZ, ID_ENDERECO, cnpj, EMAIL, TELEFONE, "Polo Norte", "Polo Norte LTDA");
+    }
+
+    private NewInstituicaoMatrizDTO novaMatrizDto(String cnpj) {
+        return new NewInstituicaoMatrizDTO(ID_ENDERECO, cnpj, EMAIL, TELEFONE, "Matriz", "Matriz LTDA");
     }
 
     static Stream<NewInstituicaoDTO> novosPolosIncompletos() {
         return Stream.of(
-                new NewInstituicaoDTO(null, "Polo", CNPJ_POLO, SENHA),
-                new NewInstituicaoDTO(ID_MATRIZ, null, CNPJ_POLO, SENHA),
-                new NewInstituicaoDTO(ID_MATRIZ, "Polo", null, SENHA),
-                new NewInstituicaoDTO(ID_MATRIZ, "Polo", CNPJ_POLO, null)
+                new NewInstituicaoDTO(null, ID_ENDERECO, CNPJ_POLO, EMAIL, TELEFONE, "Polo", "Polo LTDA"),
+                new NewInstituicaoDTO(ID_MATRIZ, ID_ENDERECO, null, EMAIL, TELEFONE, "Polo", "Polo LTDA"),
+                new NewInstituicaoDTO(ID_MATRIZ, ID_ENDERECO, "  ", EMAIL, TELEFONE, "Polo", "Polo LTDA"),
+                new NewInstituicaoDTO(ID_MATRIZ, ID_ENDERECO, CNPJ_POLO, null, TELEFONE, "Polo", "Polo LTDA"),
+                new NewInstituicaoDTO(ID_MATRIZ, ID_ENDERECO, CNPJ_POLO, EMAIL, TELEFONE, null, "Polo LTDA"),
+                new NewInstituicaoDTO(ID_MATRIZ, ID_ENDERECO, CNPJ_POLO, EMAIL, TELEFONE, "Polo", null)
         );
     }
 
     static Stream<NewInstituicaoMatrizDTO> novasMatrizesIncompletas() {
         return Stream.of(
-                new NewInstituicaoMatrizDTO(null, CNPJ_MATRIZ, SENHA),
-                new NewInstituicaoMatrizDTO("Matriz", null, SENHA),
-                new NewInstituicaoMatrizDTO("Matriz", CNPJ_MATRIZ, null)
-        );
-    }
-
-    static Stream<LoginDTO> loginsIncompletos() {
-        return Stream.of(
-                new LoginDTO(null, SENHA),
-                new LoginDTO(CNPJ_MATRIZ, null)
+                new NewInstituicaoMatrizDTO(ID_ENDERECO, null, EMAIL, TELEFONE, "Matriz", "Matriz LTDA"),
+                new NewInstituicaoMatrizDTO(ID_ENDERECO, "  ", EMAIL, TELEFONE, "Matriz", "Matriz LTDA"),
+                new NewInstituicaoMatrizDTO(ID_ENDERECO, CNPJ_MATRIZ, null, TELEFONE, "Matriz", "Matriz LTDA"),
+                new NewInstituicaoMatrizDTO(ID_ENDERECO, CNPJ_MATRIZ, EMAIL, TELEFONE, null, "Matriz LTDA"),
+                new NewInstituicaoMatrizDTO(ID_ENDERECO, CNPJ_MATRIZ, EMAIL, TELEFONE, "Matriz", null)
         );
     }
 
@@ -107,6 +118,8 @@ public class InstituicaoTest {
 
         assertEquals(ID_POLO, resultado.id());
         assertEquals(ID_MATRIZ, resultado.idMatriz());
+        assertEquals("Polo Norte", resultado.nomeFantasia());
+        assertEquals("Polo Norte LTDA", resultado.razaoSocial());
         assertEquals(CNPJ_POLO, resultado.cnpj());
         verify(instituicaoRepository).findById(ID_POLO);
     }
@@ -150,48 +163,60 @@ public class InstituicaoTest {
     }
 
     @Test
+    @DisplayName("create: nega criar polo para uma matriz diferente da solicitante, sem consultar o banco")
+    void create_matrizDiferenteDaSolicitante() {
+        assertThrows(SolicitacaoNegadaException.class,
+                () -> instituicaoService.create(novoPoloDto(CNPJ_POLO), 7L));
+
+        verifyNoInteractions(instituicaoRepository);
+    }
+
+    @Test
     @DisplayName("create: nega quando já existe instituição com o CNPJ")
     void create_cnpjDuplicado() {
-        NewInstituicaoDTO dto = new NewInstituicaoDTO(ID_MATRIZ, "Polo", CNPJ_POLO, SENHA);
         when(instituicaoRepository.findByCnpj(CNPJ_POLO)).thenReturn(Optional.of(polo()));
 
         SolicitacaoNegadaException ex = assertThrows(SolicitacaoNegadaException.class,
-                () -> instituicaoService.create(dto, ID_MATRIZ));
+                () -> instituicaoService.create(novoPoloDto(CNPJ_POLO), ID_MATRIZ));
 
         assertEquals("Já existe uma instituição com este CNPJ.", ex.getMessage());
         verify(instituicaoRepository, never()).save(any(Instituicao.class));
     }
 
     @Test
-    @DisplayName("create: nega criar polo para uma matriz diferente da solicitante")
-    void create_matrizDiferenteDaSolicitante() {
-        NewInstituicaoDTO dto = new NewInstituicaoDTO(ID_MATRIZ, "Polo", CNPJ_POLO, SENHA);
+    @DisplayName("create: CNPJ formatado é normalizado antes de procurar duplicidade")
+    void create_cnpjFormatadoDuplicado() {
+        when(instituicaoRepository.findByCnpj(CNPJ_POLO)).thenReturn(Optional.of(polo()));
 
-        // o repository devolve Optional.empty() por padrão, então o CNPJ está livre
-        assertThrows(SolicitacaoNegadaException.class, () -> instituicaoService.create(dto, 7L));
+        assertThrows(SolicitacaoNegadaException.class,
+                () -> instituicaoService.create(novoPoloDto(CNPJ_POLO_FORMATADO), ID_MATRIZ));
 
+        verify(instituicaoRepository).findByCnpj(CNPJ_POLO);
         verify(instituicaoRepository, never()).save(any(Instituicao.class));
     }
 
     @Test
-    @DisplayName("create: salva o polo com a senha criptografada")
+    @DisplayName("create: salva o polo com os dados informados, CNPJ só com dígitos e situação ATIVA")
     void create_sucesso() {
-        NewInstituicaoDTO dto = new NewInstituicaoDTO(ID_MATRIZ, "Polo Norte", CNPJ_POLO, SENHA);
-
-        InstituicaoDTO resultado = instituicaoService.create(dto, ID_MATRIZ);
+        InstituicaoDTO resultado = instituicaoService.create(novoPoloDto(CNPJ_POLO_FORMATADO), ID_MATRIZ);
 
         ArgumentCaptor<Instituicao> captor = ArgumentCaptor.forClass(Instituicao.class);
         verify(instituicaoRepository).save(captor.capture());
         Instituicao salva = captor.getValue();
 
         assertEquals(ID_MATRIZ, salva.getIdMatriz());
-        assertEquals("Polo Norte", salva.getNome());
+        assertEquals(ID_ENDERECO, salva.getIdEndereco());
         assertEquals(CNPJ_POLO, salva.getCnpj());
-        assertNotEquals(SENHA, salva.getSenha(), "A senha não pode ser salva em texto puro");
-        assertTrue(validarHash(SENHA, salva.getSenha()));
+        assertEquals(EMAIL, salva.getEmailInstitucional());
+        assertEquals(TELEFONE, salva.getTelefone());
+        assertEquals("Polo Norte", salva.getNomeFantasia());
+        assertEquals("Polo Norte LTDA", salva.getRazaoSocial());
+        assertEquals(SituacaoEmpresa.ATIVA, salva.getSituacao());
 
-        assertEquals("Polo Norte", resultado.nome());
+        assertEquals("Polo Norte", resultado.nomeFantasia());
+        assertEquals("Polo Norte LTDA", resultado.razaoSocial());
         assertEquals(CNPJ_POLO, resultado.cnpj());
+        assertEquals(SituacaoEmpresa.ATIVA, resultado.situacao());
     }
 
     // ------------------------------------------------------------ createMatriz
@@ -215,114 +240,33 @@ public class InstituicaoTest {
     @Test
     @DisplayName("createMatriz: nega quando já existe instituição com o CNPJ")
     void createMatriz_cnpjDuplicado() {
-        NewInstituicaoMatrizDTO dto = new NewInstituicaoMatrizDTO("Matriz", CNPJ_MATRIZ, SENHA);
         when(instituicaoRepository.findByCnpj(CNPJ_MATRIZ)).thenReturn(Optional.of(matriz()));
 
-        assertThrows(SolicitacaoNegadaException.class, () -> instituicaoService.createMatriz(dto));
+        assertThrows(SolicitacaoNegadaException.class,
+                () -> instituicaoService.createMatriz(novaMatrizDto(CNPJ_MATRIZ)));
 
         verify(instituicaoRepository, never()).save(any(Instituicao.class));
     }
 
     @Test
-    @DisplayName("createMatriz: salva com idMatriz 0 e senha criptografada")
+    @DisplayName("createMatriz: salva com idMatriz 0, CNPJ só com dígitos e situação ATIVA")
     void createMatriz_sucesso() {
-        NewInstituicaoMatrizDTO dto = new NewInstituicaoMatrizDTO("Matriz", CNPJ_MATRIZ, SENHA);
-
-        InstituicaoDTO resultado = instituicaoService.createMatriz(dto);
+        InstituicaoDTO resultado = instituicaoService.createMatriz(novaMatrizDto("12.345.678/0001-99"));
 
         ArgumentCaptor<Instituicao> captor = ArgumentCaptor.forClass(Instituicao.class);
         verify(instituicaoRepository).save(captor.capture());
         Instituicao salva = captor.getValue();
 
         assertEquals(0L, salva.getIdMatriz());
-        assertNotEquals(SENHA, salva.getSenha());
-        assertTrue(validarHash(SENHA, salva.getSenha()));
+        assertEquals(ID_ENDERECO, salva.getIdEndereco());
+        assertEquals(CNPJ_MATRIZ, salva.getCnpj());
+        assertEquals(EMAIL, salva.getEmailInstitucional());
+        assertEquals("Matriz", salva.getNomeFantasia());
+        assertEquals("Matriz LTDA", salva.getRazaoSocial());
+        assertEquals(SituacaoEmpresa.ATIVA, salva.getSituacao());
+
         assertEquals(CNPJ_MATRIZ, resultado.cnpj());
-    }
-
-    // ------------------------------------------------------------------ login
-
-    @Test
-    @DisplayName("login: DTO nulo lança DadosInvalidos")
-    void login_dtoNulo() {
-        assertThrows(DadosInvalidosException.class, () -> instituicaoService.login(null));
-
-        verifyNoInteractions(instituicaoRepository);
-    }
-
-    @ParameterizedTest(name = "login: DTO incompleto #{index} lança DadosInvalidos")
-    @MethodSource("loginsIncompletos")
-    void login_dtoIncompleto(LoginDTO dto) {
-        assertThrows(DadosInvalidosException.class, () -> instituicaoService.login(dto));
-
-        verifyNoInteractions(instituicaoRepository);
-    }
-
-    @Test
-    @DisplayName("login: lança RegistroInexistente quando o CNPJ não existe")
-    void login_cnpjInexistente() {
-        when(instituicaoRepository.findByCnpj("000")).thenReturn(Optional.empty());
-
-        assertThrows(RegistroInexistenteException.class,
-                () -> instituicaoService.login(new LoginDTO("000", SENHA)));
-    }
-
-    @Test
-    @DisplayName("login: lança DadosInvalidos quando a senha está incorreta")
-    void login_senhaIncorreta() {
-        when(instituicaoRepository.findByCnpj(CNPJ_MATRIZ)).thenReturn(Optional.of(matriz()));
-
-        DadosInvalidosException ex = assertThrows(DadosInvalidosException.class,
-                () -> instituicaoService.login(new LoginDTO(CNPJ_MATRIZ, "SenhaErrada@1")));
-
-        assertEquals("Senha incorreta.", ex.getMessage());
-    }
-
-    @Test
-    @DisplayName("login: devolve a instituição quando CNPJ e senha estão corretos")
-    void login_sucesso() {
-        when(instituicaoRepository.findByCnpj(CNPJ_MATRIZ)).thenReturn(Optional.of(matriz()));
-
-        InstituicaoDTO resultado = instituicaoService.login(new LoginDTO(CNPJ_MATRIZ, SENHA));
-
-        assertEquals(ID_MATRIZ, resultado.id());
-        assertEquals(CNPJ_MATRIZ, resultado.cnpj());
-    }
-
-    // -------------------------------------------------------------- resetSenha
-
-    @Test
-    @DisplayName("resetSenha: lança RegistroInexistente quando a instituição não existe")
-    void resetSenha_instituicaoInexistente() {
-        when(instituicaoRepository.findById(99L)).thenReturn(Optional.empty());
-
-        assertThrows(RegistroInexistenteException.class,
-                () -> instituicaoService.resetSenha(99L, new ResetSenhaDTO(CNPJ_MATRIZ, "Nova@123")));
-
-        verify(instituicaoRepository, never()).save(any(Instituicao.class));
-    }
-
-    @Test
-    @DisplayName("resetSenha: troca a senha quando o CNPJ confere")
-    void resetSenha_cnpjConfere_trocaSenha() {
-        when(instituicaoRepository.findById(ID_MATRIZ)).thenReturn(Optional.of(matriz()));
-
-        instituicaoService.resetSenha(ID_MATRIZ, new ResetSenhaDTO(CNPJ_MATRIZ, "Nova@123"));
-
-        ArgumentCaptor<Instituicao> captor = ArgumentCaptor.forClass(Instituicao.class);
-        verify(instituicaoRepository).save(captor.capture());
-        assertTrue(validarHash("Nova@123", captor.getValue().getSenha()));
-    }
-
-    @Test
-    @DisplayName("resetSenha: recusa quando o CNPJ não confere")
-    void resetSenha_cnpjNaoConfere_lancaDadosInvalidos() {
-        when(instituicaoRepository.findById(ID_MATRIZ)).thenReturn(Optional.of(matriz()));
-
-        assertThrows(DadosInvalidosException.class,
-                () -> instituicaoService.resetSenha(ID_MATRIZ, new ResetSenhaDTO("000", "Nova@123")));
-
-        verify(instituicaoRepository, never()).save(any(Instituicao.class));
+        assertEquals(0L, resultado.idMatriz());
     }
 
     // ---------------------------------------------------------- authCredencial
@@ -348,8 +292,36 @@ public class InstituicaoTest {
                 () -> instituicaoService.authCredencial("idDoPolo", "segredoErrado"));
     }
 
+    @ParameterizedTest(name = "authCredencial: situação {0} nega o acesso")
+    @EnumSource(value = SituacaoEmpresa.class, mode = EnumSource.Mode.EXCLUDE, names = "ATIVA")
+    void authCredencial_situacaoNaoAtiva(SituacaoEmpresa situacao) {
+        Instituicao instituicao = polo();
+        instituicao.setClientId("idDoPolo");
+        instituicao.setClientSecret(encriptarHash("segredoCorreto"));
+        instituicao.setSituacao(situacao);
+        when(instituicaoRepository.findByClientId("idDoPolo")).thenReturn(Optional.of(instituicao));
+
+        SolicitacaoNegadaException ex = assertThrows(SolicitacaoNegadaException.class,
+                () -> instituicaoService.authCredencial("idDoPolo", "segredoCorreto"));
+
+        assertEquals("Instituição sem acesso ativo.", ex.getMessage());
+    }
+
     @Test
-    @DisplayName("authCredencial: credenciais corretas devolvem a instituição")
+    @DisplayName("authCredencial: situação nula nega o acesso")
+    void authCredencial_situacaoNula() {
+        Instituicao instituicao = polo();
+        instituicao.setClientId("idDoPolo");
+        instituicao.setClientSecret(encriptarHash("segredoCorreto"));
+        instituicao.setSituacao(null);
+        when(instituicaoRepository.findByClientId("idDoPolo")).thenReturn(Optional.of(instituicao));
+
+        assertThrows(SolicitacaoNegadaException.class,
+                () -> instituicaoService.authCredencial("idDoPolo", "segredoCorreto"));
+    }
+
+    @Test
+    @DisplayName("authCredencial: credenciais corretas e conta ativa devolvem a instituição")
     void authCredencial_sucesso() {
         Instituicao instituicao = polo();
         instituicao.setClientId("idDoPolo");
@@ -376,21 +348,20 @@ public class InstituicaoTest {
     }
 
     @Test
-    @DisplayName("resetSecret: gera novas credenciais, salva o secret em hash e devolve o secret puro")
+    @DisplayName("resetSecret: pede token de 15 caracteres para o clientId e de 35 para o secret, e salva o secret em hash")
     void resetSecret_sucesso() {
         when(instituicaoRepository.findById(ID_POLO)).thenReturn(Optional.of(polo()));
 
-        // gerarToken é estático e aleatório: mockStatic irá controlar o que ele devolve.
-        // As duas chamadas seguidas retornam, em ordem, o clientId e o clientSecret.
         try (MockedStatic<TokenGenerator> gerador = mockStatic(TokenGenerator.class)) {
-            gerador.when(() -> TokenGenerator.gerarToken(anyInt()))
-                    .thenReturn("clientId-15-chr", "clientSecret-com-35-caracteres-aleatorios");
+            gerador.when(() -> TokenGenerator.gerarToken(15)).thenReturn("clientId-15-chr");
+            gerador.when(() -> TokenGenerator.gerarToken(35)).thenReturn("clientSecret-com-35-caracteres-aleatorios");
 
             CredencialDTO credencial = instituicaoService.resetSecret(ID_POLO);
 
             assertEquals("clientId-15-chr", credencial.clientId());
             assertEquals("clientSecret-com-35-caracteres-aleatorios", credencial.clientSecret());
-            gerador.verify(() -> TokenGenerator.gerarToken(anyInt()), times(2));
+            gerador.verify(() -> TokenGenerator.gerarToken(15), times(1));
+            gerador.verify(() -> TokenGenerator.gerarToken(35), times(1));
         }
 
         ArgumentCaptor<Instituicao> captor = ArgumentCaptor.forClass(Instituicao.class);
@@ -401,5 +372,17 @@ public class InstituicaoTest {
         assertNotEquals("clientSecret-com-35-caracteres-aleatorios", salva.getClientSecret(),
                 "O secret não pode ser salvo em texto puro");
         assertTrue(validarHash("clientSecret-com-35-caracteres-aleatorios", salva.getClientSecret()));
+    }
+
+    // Sem mock do gerador: garante que o tamanho nunca varia (antes era sorteado com nextInt)
+    @RepeatedTest(30)
+    @DisplayName("resetSecret: credenciais reais sempre saem com 15 e 35 caracteres")
+    void resetSecret_tamanhosFixos() {
+        when(instituicaoRepository.findById(ID_POLO)).thenReturn(Optional.of(polo()));
+
+        CredencialDTO credencial = instituicaoService.resetSecret(ID_POLO);
+
+        assertEquals(15, credencial.clientId().length());
+        assertEquals(35, credencial.clientSecret().length());
     }
 }

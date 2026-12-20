@@ -3,17 +3,27 @@ package tg.DocVers.DTO;
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
-public record NewInstituicaoMatrizDTO(String nome, String cnpj, String senha) {
+public record NewInstituicaoMatrizDTO(Long idEndereco, String cnpj, String emailInstitucional,
+                                      String telefone, String nomeFantasia, String razaoSocial) {
     @JsonCreator
-    public NewInstituicaoMatrizDTO(@JsonProperty("nome") String nome,
-                             @JsonProperty("cnpj") String cnpj,
-                             @JsonProperty("senha") String senha) {
-        this.nome = nome;
+    public NewInstituicaoMatrizDTO(@JsonProperty("idEndereco") Long idEndereco,
+                                   @JsonProperty("cnpj") String cnpj,
+                                   @JsonProperty("emailInstitucional") String emailInstitucional,
+                                   @JsonProperty("telefone") String telefone,
+                                   @JsonProperty("nomeFantasia") String nomeFantasia,
+                                   @JsonProperty("razaoSocial") String razaoSocial) {
+        this.idEndereco = idEndereco;
         this.cnpj = cnpj;
-        this.senha = senha;
+        this.emailInstitucional = emailInstitucional;
+        this.telefone = telefone;
+        this.nomeFantasia = nomeFantasia;
+        this.razaoSocial = razaoSocial;
     }
 
     public boolean exist() {
-        return nome != null && cnpj != null && senha != null;
+        return cnpj != null && !cnpj.isBlank()
+                && emailInstitucional != null && !emailInstitucional.isBlank()
+                && nomeFantasia != null && !nomeFantasia.isBlank()
+                && razaoSocial != null && !razaoSocial.isBlank();
     }
 }
