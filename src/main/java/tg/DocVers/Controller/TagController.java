@@ -28,7 +28,7 @@ public class TagController {
         return tagService.getTagsOfDocInfo(idDocInfo, idInstituicao);
     }
 
-    @GetMapping("/attribute/{idTag}/docInfo/{idDocInfo}")
+    @PostMapping("/attribute/{idTag}/docInfo/{idDocInfo}")
     public void attributeTagsToDocInfo(@PathVariable("idTag") int id, @PathVariable("idDocInfo") Long idDocInfo, @RequestAttribute("idInstituicao") Long idInstituicao) {
         tagService.attributeTagsToDocInfo(id, idDocInfo, idInstituicao);
     }
@@ -48,7 +48,7 @@ public class TagController {
         tagService.delete(id, idInstituicao);
     }
 
-    @DeleteMapping("/remove/{idTag}/DocInfo/{idDocInfo}")
+    @DeleteMapping("/remove/{idTag}/docInfo/{idDocInfo}")
     public void removeTagsOfDocInfo(@PathVariable("idTag") int id, @PathVariable("idDocInfo") Long idDocInfo, @RequestAttribute("idInstituicao") Long idInstituicao) {
         tagService.removeTagsOfDocInfo(id, idDocInfo, idInstituicao);
     }

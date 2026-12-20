@@ -1,5 +1,6 @@
 package tg.DocVers.Service;
 
+import jakarta.transaction.Transactional;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import tg.DocVers.DTO.DocInfoDTO;
@@ -10,11 +11,13 @@ import tg.DocVers.Entity.Instituicao;
 import tg.DocVers.Exception.RegistroInexistenteException;
 import tg.DocVers.Exception.SolicitacaoNegadaException;
 import tg.DocVers.Repository.DocInfoRepository;
+import tg.DocVers.Repository.DocTagsRepository;
 import tg.DocVers.Repository.DocumentacaoRepository;
 import tg.DocVers.Repository.InstituicaoRepository;
 
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -26,19 +29,26 @@ public class DocInfoService {
     @Autowired
     private DocumentacaoRepository documentacaoRepository;
     @Autowired
+    private DocTagsRepository docTagsRepository;
+    @Autowired
     private InstituicaoRepository instituicaoRepository;
     @Autowired
     private TagService tagService;
+    @Autowired
+    private DocFileService docFileService;
 
     // Obter todos os DocInfos da Instituição
     public List<DocInfoDTO> getAllDocInfos(Long idInstituicao) {
         List<DocInfo> docInfo = docInfoRepository.findAllByIdInstituicao(idInstituicao);
         List<DocInfoDTO> docInfoDTO = new ArrayList<>();
 
-        docInfo.forEach(doc -> {
-            List<String> tags = tagService.getTagsOfDocInfo(doc.getId(), idInstituicao);
-            docInfoDTO.add(new DocInfoDTO(doc, tags));
-        });
+        var tagsPorDocumento = new HashMap<Long, List<String>>();
+        if (!docInfo.isEmpty()) {
+            tagService.getTagsOfDocInfos(docInfo.stream().map(DocInfo::getId).toList(), idInstituicao)
+                    .forEach((id, tags) -> tagsPorDocumento.put(id, tags));
+        }
+        docInfo.forEach(doc -> docInfoDTO.add(new DocInfoDTO(doc,
+                tagsPorDocumento.getOrDefault(doc.getId(), List.of()))));
 
         return docInfoDTO;
     }
@@ -107,8 +117,7 @@ public class DocInfoService {
     // Atualizar nome
     // Apenas o Polo pode atualizar o nome da sua documentação
     public DocInfoDTO updateNome(Long idInstituicao, Long idDoc, String nome) {
-        DocInfoDTO docInfoDTO = getDocInfo(idInstituicao, idDoc);
-        DocInfo docInfo = new DocInfo(docInfoDTO);
+        DocInfo docInfo = exigirDono(idDoc, idInstituicao);
 
         docInfo.setNome(nome);
         docInfo.setAtualizadoEm(ZonedDateTime.now());
@@ -120,17 +129,23 @@ public class DocInfoService {
 
     // Deletar documentações
     // Apenas o Polo pode deletar a suas documentações
+    @Transactional
     public void delete(Long idInstituicao, Long idDoc) {
-        FullDocDTO fullDocDTO = getAllDocInfo(idInstituicao, idDoc);
-
-        documentacaoRepository.deleteAll(fullDocDTO.documentacoes());
-        docInfoRepository.deleteById(fullDocDTO.docInfoDTO().id());
+        exigirDono(idDoc, idInstituicao);
+        List<Documentacao> documentos = documentacaoRepository.findAllByIdDocInfo(idDoc);
+        documentos.stream()
+                .filter(documento -> documento.getTipo() != tg.DocVers.Entity.TipoDocumento.REGISTRO_INTERNO)
+                .map(Documentacao::getNomeArquivo)
+                .filter(Objects::nonNull)
+                .forEach(nome -> docFileService.deleteFileFromDocker(nome));
+        docTagsRepository.deleteByIdDocInfo(idDoc);
+        documentacaoRepository.deleteAll(documentos);
+        docInfoRepository.deleteById(idDoc);
     }
 
     // Incrementar versão de documentações
     public void incrementDocInfoVersion(Long idDocInfo, Long idInstituicao) {
-        DocInfoDTO docInfoDTO = getDocInfo(idInstituicao, idDocInfo);
-        DocInfo docInfo = new DocInfo(docInfoDTO);
+        DocInfo docInfo = exigirDono(idDocInfo, idInstituicao);
 
         docInfo.setVersaoMax(docInfo.getVersaoMax() + 1);
         docInfo.setAtualizadoEm(ZonedDateTime.now());
@@ -145,12 +160,21 @@ public class DocInfoService {
         if (documentacaoOptional.isEmpty()) throw new RegistroInexistenteException("Documentação mais recente não encontrada");
         Documentacao documentacao = documentacaoOptional.get();
 
-        DocInfoDTO docInfoDTO = getDocInfo(idInstituicao, idDocInfo);
-        DocInfo docInfo = new DocInfo(docInfoDTO);
+        DocInfo docInfo = exigirDono(idDocInfo, idInstituicao);
 
         docInfo.setVersaoMax(documentacao.getVersao());
         docInfo.setAtualizadoEm(ZonedDateTime.now());
 
         docInfoRepository.save(docInfo);
+    }
+
+    /** Escritas só podem ser feitas pela instituição proprietária do documento. */
+    public DocInfo exigirDono(Long idDoc, Long idInstituicao) {
+        DocInfo docInfo = docInfoRepository.findById(idDoc).orElseThrow(() ->
+                new RegistroInexistenteException("Não foi encontrado nenhuma informação de documentação com o ID informado."));
+        if (!Objects.equals(docInfo.getIdInstituicao(), idInstituicao)) {
+            throw new SolicitacaoNegadaException("Apenas a instituição proprietária pode alterar esta documentação.");
+        }
+        return docInfo;
     }
 }

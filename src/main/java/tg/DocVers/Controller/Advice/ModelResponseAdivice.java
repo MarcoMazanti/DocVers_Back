@@ -2,6 +2,7 @@ package tg.DocVers.Controller.Advice;
 
 import jakarta.annotation.Nullable;
 import org.springframework.core.MethodParameter;
+import org.springframework.core.io.Resource;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.HttpMessageConverter;
 import org.springframework.http.converter.StringHttpMessageConverter;
@@ -33,6 +34,7 @@ public class ModelResponseAdivice implements ResponseBodyAdvice<Object> {
                                             ServerHttpRequest request, ServerHttpResponse response) {
 
         if (body == null) return null;
+        if (body instanceof Resource || body instanceof byte[]) return body;
         if (body instanceof ReturnModel) return body;
 
         String limitHeader = request.getHeaders().getFirst("limit");

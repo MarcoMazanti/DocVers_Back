@@ -11,8 +11,10 @@ import java.util.List;
 @Repository
 public interface DocInfoRepository extends JpaRepository<DocInfo, Long> {
     @Query(value = "SELECT di.* FROM doc_info di " +
-            "INNER JOIN instituicao i ON di.idInstituicao = i.id " +
-            "WHERE di.idInstituicao = :idInstituicao OR i.idMatriz = :idInstituicao OR di.publicoInstituicao = true", nativeQuery = true)
+            "WHERE di.id_instituicao = :idInstituicao " +
+            "OR di.id_matriz = :idInstituicao " +
+            "OR (di.publico_instituicao = true AND di.id_matriz <> 0 " +
+            "AND di.id_matriz = (SELECT i.id_matriz FROM instituicao i WHERE i.id = :idInstituicao))", nativeQuery = true)
     List<DocInfo> findAllByIdInstituicao(
             @Param("idInstituicao") Long idInstituicao
     );
@@ -24,7 +26,7 @@ public interface DocInfoRepository extends JpaRepository<DocInfo, Long> {
             "   END " +
             "FROM doc_info di " +
             "WHERE di.id = :idDocInfo")
-    boolean canInstituicaoManipulateTagsOfThisDocInfo(
+    Boolean canInstituicaoManipulateTagsOfThisDocInfo(
             @Param("idDocInfo") Long idDocInfo,
             @Param("idInstituicao") Long idInstituicao);
 }

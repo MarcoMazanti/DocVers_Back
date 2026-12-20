@@ -4,9 +4,12 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 import tg.DocVers.Entity.Contrato;
 
-import java.util.Optional;
+import tg.DocVers.Entity.StatusContrato;
+
+import java.util.Collection;
+import java.util.List;
 
 @Repository
 public interface ContratoRepository extends JpaRepository<Contrato, Long> {
-    Optional<Contrato> findByIdInstituicao(Long idInstituicao);
+    List<Contrato> findByIdInstituicaoAndStatusIn(Long idInstituicao, Collection<StatusContrato> status);
 }
