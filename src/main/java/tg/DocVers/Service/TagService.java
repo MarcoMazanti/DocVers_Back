@@ -3,11 +3,13 @@ package tg.DocVers.Service;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import tg.DocVers.Entity.DocInfo;
+import tg.DocVers.Entity.DocTags;
 import tg.DocVers.Entity.Instituicao;
 import tg.DocVers.Entity.Tags;
 import tg.DocVers.Exception.RegistroInexistenteException;
 import tg.DocVers.Exception.SolicitacaoNegadaException;
 import tg.DocVers.Repository.DocInfoRepository;
+import tg.DocVers.Repository.DocTagsRepository;
 import tg.DocVers.Repository.InstituicaoRepository;
 import tg.DocVers.Repository.TagRepository;
 
@@ -22,6 +24,8 @@ public class TagService {
     private InstituicaoRepository instituicaoRepository;
     @Autowired
     private DocInfoRepository docInfoRepository;
+    @Autowired
+    private DocTagsRepository docTagsRepository;
 
     public Tags getById(int id, Long idInstituicao) {
         List<Tags> listTags = getAllByInstituicao(idInstituicao);
@@ -31,6 +35,26 @@ public class TagService {
 
     public List<Tags> getAllByInstituicao(Long idInstituicao) {
         return tagRepository.findAllByIdInstituicao(idInstituicao);
+    }
+
+    public void attributeTagsToDocInfo(int id, Long idDocInfo, Long idInstituicao) {
+        Tags tag = getById(id, idInstituicao);
+
+        if (docInfoRepository.canInstituicaoManipulateTagsOfThisDocInfo(idDocInfo, idInstituicao)) throw new SolicitacaoNegadaException("Não pode atribuir uma tag a uma documentação alheia.");
+
+        DocTags docTags = new DocTags(idDocInfo, tag.getId());
+        docTagsRepository.save(docTags);
+    }
+
+    public void removeTagsOfDocInfo(int id, Long idDocInfo, Long idInstituicao) {
+        Tags tag = getById(id, idInstituicao);
+
+        if (docInfoRepository.canInstituicaoManipulateTagsOfThisDocInfo(idDocInfo, idInstituicao)) throw new SolicitacaoNegadaException("Não pode remover uma tag a uma documentação alheia.");
+
+        DocTags docTags = docTagsRepository.getByIdDocInfoAndIdTag(idDocInfo, tag.getId());
+        if (docTags == null) throw new RegistroInexistenteException("Não foi encontrado esta relação de Tag com DocInfo");
+
+        docTagsRepository.delete(docTags);
     }
 
     public Tags create(Tags tag, Long idInstituicao) {

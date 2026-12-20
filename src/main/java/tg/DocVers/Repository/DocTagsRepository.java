@@ -6,4 +6,5 @@ import tg.DocVers.Entity.DocTags;
 
 @Repository
 public interface DocTagsRepository extends JpaRepository<DocTags, Integer> {
+    DocTags getByIdDocInfoAndIdTag(Long idDocInfo, int idTag);
 }

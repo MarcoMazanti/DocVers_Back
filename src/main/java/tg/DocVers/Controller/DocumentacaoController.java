@@ -37,11 +37,11 @@ public class DocumentacaoController {
         return ResponseEntity.ok(documentacaoService.getDocumentacoesByIdDocInfo(idDocInfo, idInstituicao));
     }
 
-    @GetMapping("/doc/{nomeArquivo}")
+    @GetMapping("/doc/{idArquivo}")
     public ResponseEntity<File> getFileFromDocker(
-            @PathVariable String nomeArquivo,
+            @PathVariable String idArquivo,
             @RequestAttribute("idInstituicao") Long idInstituicao) {
-        return ResponseEntity.ok(documentacaoService.getFileFromDocker(nomeArquivo, idInstituicao));
+        return ResponseEntity.ok(documentacaoService.getFileFromDocker(UUID.fromString(idArquivo), idInstituicao));
     }
 
     @PostMapping(path = "/create/full", consumes = {"multipart/form-data"})
