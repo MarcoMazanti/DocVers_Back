@@ -14,12 +14,15 @@ import org.springframework.web.multipart.MultipartFile;
 import tg.DocVers.DTO.DocInfoDTO;
 import tg.DocVers.DTO.FullDocDTO;
 import tg.DocVers.DTO.NewDocDTO;
+import tg.DocVers.Entity.DocInfo;
 import tg.DocVers.Entity.Documentacao;
 import tg.DocVers.Entity.Instituicao;
 import tg.DocVers.Entity.TipoDocumento;
 import tg.DocVers.Exception.FileException;
 import tg.DocVers.Exception.RegistroInexistenteException;
+import tg.DocVers.Exception.SolicitacaoInvalidaException;
 import tg.DocVers.Exception.SolicitacaoNegadaException;
+import tg.DocVers.Repository.DocInfoRepository;
 import tg.DocVers.Repository.DocumentacaoRepository;
 import tg.DocVers.Repository.InstituicaoRepository;
 import tg.DocVers.Service.DocInfoService;
@@ -52,6 +55,8 @@ public class DocumentacaoTest {
     @Mock
     private DocumentacaoRepository documentacaoRepository;
     @Mock
+    private DocInfoRepository docInfoRepository;
+    @Mock
     private InstituicaoRepository instituicaoRepository;
     @Mock
     private DocInfoService docInfoService;
@@ -79,6 +84,14 @@ public class DocumentacaoTest {
         return polo;
     }
 
+    private DocInfo docInfo(Long idInstituicao, Long idMatriz) {
+        DocInfo docInfo = new DocInfo();
+        docInfo.setId(ID_DOC_INFO);
+        docInfo.setIdInstituicao(idInstituicao);
+        docInfo.setIdMatriz(idMatriz);
+        return docInfo;
+    }
+
     private Documentacao documentacao(UUID id, TipoDocumento tipo, String nomeArquivo) {
         Documentacao documentacao = new Documentacao(ID_DOC_INFO, nomeArquivo, tipo, "texto", 1);
         documentacao.setId(id);
@@ -91,6 +104,11 @@ public class DocumentacaoTest {
             salva.setId(ID_DOCUMENTACAO);
             return salva;
         });
+    }
+
+    private void prepararDownload(Documentacao documentacao, DocInfo docInfo) {
+        when(documentacaoRepository.getReferenceById(documentacao.getId())).thenReturn(documentacao);
+        when(docInfoRepository.getReferenceById(ID_DOC_INFO)).thenReturn(docInfo);
     }
 
     // ------------------------------------------------------ getDocumentacaoById
@@ -204,34 +222,73 @@ public class DocumentacaoTest {
     // -------------------------------------------------------- getFileFromDocker
 
     @Test
-    @DisplayName("getFileFromDocker: busca no Docker quando o nome do arquivo contém o id da instituição")
-    void getFileFromDocker_nomeContemIdDaInstituicao() {
-        String nome = "1/2/10/arquivo.pdf";
+    @DisplayName("getFileFromDocker: o dono da documentação recebe o arquivo do Docker")
+    void getFileFromDocker_donoRecebeArquivo() {
+        String nome = "1/2/10/" + ID_DOCUMENTACAO + ".pdf";
+        prepararDownload(documentacao(ID_DOCUMENTACAO, TipoDocumento.PDF, nome), docInfo(ID_POLO, ID_MATRIZ));
         File arquivoDocker = new File(nome);
         when(docFileService.getFileFromDocker(nome)).thenReturn(arquivoDocker);
 
-        File resultado = documentacaoService.getFileFromDocker(nome, ID_POLO);
+        File resultado = documentacaoService.getFileFromDocker(ID_DOCUMENTACAO, ID_POLO);
 
         assertSame(arquivoDocker, resultado);
     }
 
     @Test
-    @DisplayName("getFileFromDocker: devolve null e não toca no Docker quando o id não aparece no nome")
-    void getFileFromDocker_nomeNaoContemIdDaInstituicao() {
-        File resultado = documentacaoService.getFileFromDocker("5/6/10/arquivo.pdf", 9L);
+    @DisplayName("getFileFromDocker: a matriz do dono também recebe o arquivo")
+    void getFileFromDocker_matrizRecebeArquivo() {
+        String nome = "1/2/10/" + ID_DOCUMENTACAO + ".pdf";
+        prepararDownload(documentacao(ID_DOCUMENTACAO, TipoDocumento.PDF, nome), docInfo(ID_POLO, ID_MATRIZ));
+        File arquivoDocker = new File(nome);
+        when(docFileService.getFileFromDocker(nome)).thenReturn(arquivoDocker);
 
-        assertNull(resultado);
+        File resultado = documentacaoService.getFileFromDocker(ID_DOCUMENTACAO, ID_MATRIZ);
+
+        assertSame(arquivoDocker, resultado);
+    }
+
+    @Test
+    @DisplayName("getFileFromDocker: instituição sem relação com o documento é negada e o Docker não é tocado")
+    void getFileFromDocker_instituicaoSemRelacao() {
+        String nome = "1/2/10/" + ID_DOCUMENTACAO + ".pdf";
+        prepararDownload(documentacao(ID_DOCUMENTACAO, TipoDocumento.PDF, nome), docInfo(ID_POLO, ID_MATRIZ));
+
+        SolicitacaoNegadaException ex = assertThrows(SolicitacaoNegadaException.class,
+                () -> documentacaoService.getFileFromDocker(ID_DOCUMENTACAO, 9L));
+
+        assertEquals("Não pode acessar esta documentação.", ex.getMessage());
         verifyNoInteractions(docFileService);
     }
 
-
     @Test
-    @DisplayName("getFileFromDocker: id 1 não pode acessar arquivo da instituição 10")
-    void getFileFromDocker_idSubstringNaoPodeCasar() {
-        File resultado = documentacaoService.getFileFromDocker("10/20/5/arquivo.pdf", 1L);
+    @DisplayName("getFileFromDocker: REGISTRO_INTERNO não tem arquivo e lança SolicitacaoInvalida")
+    void getFileFromDocker_registroInterno() {
+        prepararDownload(documentacao(ID_DOCUMENTACAO, TipoDocumento.REGISTRO_INTERNO, null), docInfo(ID_POLO, ID_MATRIZ));
+
+        SolicitacaoInvalidaException ex = assertThrows(SolicitacaoInvalidaException.class,
+                () -> documentacaoService.getFileFromDocker(ID_DOCUMENTACAO, ID_POLO));
+
+        assertEquals("Esta documentação é interna, utilizar o outro endpoint.", ex.getMessage());
+        verifyNoInteractions(docFileService);
+    }
+
+    // A matriz (id 1) passa na checagem de acesso, então o que decide é o caminho do arquivo
+    @ParameterizedTest(name = "getFileFromDocker: caminho \"{0}\" devolve null e não toca no Docker")
+    @CsvSource(value = {
+            "5/6/10/arquivo.pdf",       // pasta de outra instituição
+            "10/20/5/arquivo.pdf",      // id 1 não pode casar com o prefixo de 10
+            "1/../10/arquivo.pdf",      // path traversal
+            "1//10/arquivo.pdf",        // segmento vazio
+            "1/2/arquivo.pdf",          // faltam segmentos
+            "NULL"                      // documentação sem nome de arquivo
+    }, nullValues = "NULL")
+    void getFileFromDocker_caminhoInvalido(String nome) {
+        prepararDownload(documentacao(ID_DOCUMENTACAO, TipoDocumento.PDF, nome), docInfo(ID_POLO, ID_MATRIZ));
+
+        File resultado = documentacaoService.getFileFromDocker(ID_DOCUMENTACAO, ID_MATRIZ);
 
         assertNull(resultado);
-        verify(docFileService, never()).getFileFromDocker(anyString());
+        verifyNoInteractions(docFileService);
     }
 
     // --------------------------------------------------- createFullDocumentacao
