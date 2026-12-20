@@ -13,7 +13,9 @@ import tg.DocVers.Entity.Instituicao;
 import tg.DocVers.Entity.TipoDocumento;
 import tg.DocVers.Exception.FileException;
 import tg.DocVers.Exception.RegistroInexistenteException;
+import tg.DocVers.Exception.SolicitacaoInvalidaException;
 import tg.DocVers.Exception.SolicitacaoNegadaException;
+import tg.DocVers.Repository.DocInfoRepository;
 import tg.DocVers.Repository.DocumentacaoRepository;
 import tg.DocVers.Repository.InstituicaoRepository;
 
@@ -30,11 +32,13 @@ public class DocumentacaoService {
     @Autowired
     private DocumentacaoRepository documentacaoRepository;
     @Autowired
+    private DocInfoRepository docInfoRepository;
+    @Autowired
     private InstituicaoRepository instituicaoRepository;
     @Autowired
     private DocInfoService docInfoService;
     @Autowired
-    private DockerService dockerService;
+    private DocFileService docFileService;
     @Autowired
     private TagService tagService;
 
@@ -72,10 +76,17 @@ public class DocumentacaoService {
         return documentacaoList;
     }
 
-    public File getFileFromDocker(String nomeArquivo, Long idInstituicao) {
-        if (!podeLerArquivo(nomeArquivo, idInstituicao)) return null;
+    public File getFileFromDocker(UUID id, Long idInstituicao) {
+        Documentacao documentacao = documentacaoRepository.getReferenceById(id);
+        DocInfo docInfo = docInfoRepository.getReferenceById(documentacao.getIdDocInfo());
 
-        return dockerService.getFileFromDocker(nomeArquivo);
+        if (!(docInfo.getIdInstituicao().equals(idInstituicao) || docInfo.getIdMatriz().equals(idInstituicao))) throw new SolicitacaoNegadaException("Não pode acessar esta documentação.");
+        if (documentacao.getTipo().equals(TipoDocumento.REGISTRO_INTERNO)) throw new SolicitacaoInvalidaException("Esta documentação é interna, utilizar o outro endpoint.");
+        if (!podeLerArquivo(documentacao.getNomeArquivo(), idInstituicao)) return null;
+
+
+        // Envia idMatriz/idInstituicao/idDocInfo/arquivo
+        return docFileService.getFileFromDocker(documentacao.getNomeArquivo());
     }
 
     // criar documentação do zero, com o DocInfo
@@ -102,7 +113,7 @@ public class DocumentacaoService {
                 if (pasta != null) pasta.mkdirs();
                 arquivo.transferTo(arquivoDocker.getAbsoluteFile());
 
-                dockerService.sendFileToDocker(arquivoDocker);
+                docFileService.sendFileToDocker(arquivoDocker);
             } catch (IOException e) {
                 throw new FileException("Erro ao tratar o arquivo para o Docker");
             }
@@ -137,7 +148,7 @@ public class DocumentacaoService {
                 if (pasta != null) pasta.mkdirs();
                 arquivo.transferTo(arquivoDocker.getAbsoluteFile());
 
-                dockerService.sendFileToDocker(arquivoDocker);
+                docFileService.sendFileToDocker(arquivoDocker);
             } catch (IOException e) {
                 throw new FileException("Erro ao tratar o arquivo para o Docker");
             }
@@ -153,7 +164,7 @@ public class DocumentacaoService {
 
         documentacaoList.forEach(documentacao -> {
             if (!documentacao.getTipo().equals(TipoDocumento.REGISTRO_INTERNO)) {
-                dockerService.deleteFileFromDocker(documentacao.getNomeArquivo());
+                docFileService.deleteFileFromDocker(documentacao.getNomeArquivo());
             }
         });
 

@@ -186,14 +186,14 @@ Em erro, `success` é `false` e o detalhe vem em `errors`:
 ## Testes
 
 Os testes unitários ficam em `src/test/java/tg/DocVers` e usam JUnit e Mockito, separados por service
-(`InstituicaoService`, `TagService`, `DocInfoService`, `DocumentacaoService`, `DockerService`).
+(`InstituicaoService`, `TagService`, `DocInfoService`, `DocumentacaoService`, `DocFileService`).
 
 ## Estado do desenvolvimento
 
 - [x] Instituições, credenciais e login
 - [x] DocInfo
 - [x] Tags
-- [ ] Integração com o Docker (envio, download e exclusão de arquivos)
+- [X] Integração com o Docker (envio, download e exclusão de arquivos)
 - [x] Testes de interceptors e controllers
 
 ## Fluxo de branches

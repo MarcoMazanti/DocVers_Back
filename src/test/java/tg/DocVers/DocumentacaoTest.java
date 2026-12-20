@@ -23,7 +23,7 @@ import tg.DocVers.Exception.SolicitacaoNegadaException;
 import tg.DocVers.Repository.DocumentacaoRepository;
 import tg.DocVers.Repository.InstituicaoRepository;
 import tg.DocVers.Service.DocInfoService;
-import tg.DocVers.Service.DockerService;
+import tg.DocVers.Service.DocFileService;
 import tg.DocVers.Service.DocumentacaoService;
 import tg.DocVers.Service.TagService;
 
@@ -56,7 +56,7 @@ public class DocumentacaoTest {
     @Mock
     private DocInfoService docInfoService;
     @Mock
-    private DockerService dockerService;
+    private DocFileService docFileService;
     @Mock
     private TagService tagService;
     @Mock
@@ -208,7 +208,7 @@ public class DocumentacaoTest {
     void getFileFromDocker_nomeContemIdDaInstituicao() {
         String nome = "1/2/10/arquivo.pdf";
         File arquivoDocker = new File(nome);
-        when(dockerService.getFileFromDocker(nome)).thenReturn(arquivoDocker);
+        when(docFileService.getFileFromDocker(nome)).thenReturn(arquivoDocker);
 
         File resultado = documentacaoService.getFileFromDocker(nome, ID_POLO);
 
@@ -221,7 +221,7 @@ public class DocumentacaoTest {
         File resultado = documentacaoService.getFileFromDocker("5/6/10/arquivo.pdf", 9L);
 
         assertNull(resultado);
-        verifyNoInteractions(dockerService);
+        verifyNoInteractions(docFileService);
     }
 
 
@@ -231,7 +231,7 @@ public class DocumentacaoTest {
         File resultado = documentacaoService.getFileFromDocker("10/20/5/arquivo.pdf", 1L);
 
         assertNull(resultado);
-        verify(dockerService, never()).getFileFromDocker(anyString());
+        verify(docFileService, never()).getFileFromDocker(anyString());
     }
 
     // --------------------------------------------------- createFullDocumentacao
@@ -251,9 +251,9 @@ public class DocumentacaoTest {
         String esperado = "1/2/10/" + ID_DOCUMENTACAO + ".pdf"; // idMatriz/idInstituicao/idDocInfo/uuid.tipo
 
         ArgumentCaptor<File> captor = ArgumentCaptor.forClass(File.class);
-        InOrder ordem = inOrder(arquivo, dockerService);
+        InOrder ordem = inOrder(arquivo, docFileService);
         ordem.verify(arquivo).transferTo(any(File.class));
-        ordem.verify(dockerService).sendFileToDocker(captor.capture());
+        ordem.verify(docFileService).sendFileToDocker(captor.capture());
         assertEquals(esperado, captor.getValue().getPath().replace(File.separatorChar, '/'));
 
         assertEquals(1, resultado.documentacoes().size());
@@ -276,7 +276,7 @@ public class DocumentacaoTest {
 
         assertNull(resultado.documentacoes().get(0).getNomeArquivo());
         assertEquals("anotação interna", resultado.documentacoes().get(0).getTexto());
-        verifyNoInteractions(dockerService, arquivo);
+        verifyNoInteractions(docFileService, arquivo);
         verify(docInfoService, never()).getDocInfo(anyLong(), anyLong());
     }
 
@@ -294,7 +294,7 @@ public class DocumentacaoTest {
                 () -> documentacaoService.createFullDocumentacao("Manual", novo, ID_POLO, arquivo));
 
         assertEquals("Erro ao tratar o arquivo para o Docker", ex.getMessage());
-        verify(dockerService, never()).sendFileToDocker(any(File.class));
+        verify(docFileService, never()).sendFileToDocker(any(File.class));
     }
 
     @Test
@@ -309,7 +309,7 @@ public class DocumentacaoTest {
         assertThrows(RegistroInexistenteException.class,
                 () -> documentacaoService.createFullDocumentacao("Manual", novo, ID_POLO, arquivo));
 
-        verifyNoInteractions(dockerService);
+        verifyNoInteractions(docFileService);
     }
 
     @Test
@@ -321,7 +321,7 @@ public class DocumentacaoTest {
         assertThrows(RegistroInexistenteException.class,
                 () -> documentacaoService.createFullDocumentacao("Manual", novo, 99L, arquivo));
 
-        verifyNoInteractions(documentacaoRepository, dockerService);
+        verifyNoInteractions(documentacaoRepository, docFileService);
     }
 
     // ------------------------------------------------------- createDocumentacao
@@ -341,10 +341,10 @@ public class DocumentacaoTest {
         assertEquals(ID_DOC_INFO, resultado.getIdDocInfo());
         assertEquals("texto", resultado.getTexto());
 
-        InOrder ordem = inOrder(docInfoService, documentacaoRepository, dockerService);
+        InOrder ordem = inOrder(docInfoService, documentacaoRepository, docFileService);
         ordem.verify(docInfoService).incrementDocInfoVersion(ID_DOC_INFO, ID_POLO);
         ordem.verify(documentacaoRepository).save(any(Documentacao.class));
-        ordem.verify(dockerService).sendFileToDocker(any(File.class));
+        ordem.verify(docFileService).sendFileToDocker(any(File.class));
         verify(arquivo).transferTo(any(File.class));
     }
 
@@ -364,7 +364,7 @@ public class DocumentacaoTest {
 
         assertEquals("Extensão do arquivo não corresponde ao tipo informado.", ex.getMessage());
         verify(docInfoService, never()).incrementDocInfoVersion(anyLong(), anyLong());
-        verifyNoInteractions(dockerService, documentacaoRepository);
+        verifyNoInteractions(docFileService, documentacaoRepository);
     }
 
     @Test
@@ -376,7 +376,7 @@ public class DocumentacaoTest {
         assertThrows(SolicitacaoNegadaException.class,
                 () -> documentacaoService.createDocumentacao(novo, ID_POLO, arquivo));
 
-        verifyNoInteractions(dockerService, documentacaoRepository);
+        verifyNoInteractions(docFileService, documentacaoRepository);
     }
 
     @Test
@@ -388,7 +388,7 @@ public class DocumentacaoTest {
         assertThrows(SolicitacaoNegadaException.class,
                 () -> documentacaoService.createDocumentacao(novo, ID_POLO, arquivo));
 
-        verifyNoInteractions(arquivo, dockerService, documentacaoRepository);
+        verifyNoInteractions(arquivo, docFileService, documentacaoRepository);
     }
 
     @Test
@@ -403,7 +403,7 @@ public class DocumentacaoTest {
 
         assertThrows(FileException.class, () -> documentacaoService.createDocumentacao(novo, ID_POLO, arquivo));
 
-        verify(dockerService, never()).sendFileToDocker(any(File.class));
+        verify(docFileService, never()).sendFileToDocker(any(File.class));
     }
 
     @Test
@@ -428,7 +428,7 @@ public class DocumentacaoTest {
         documentacaoService.createDocumentacao(novo, ID_POLO, arquivo);
 
         ArgumentCaptor<File> captor = ArgumentCaptor.forClass(File.class);
-        verify(dockerService).sendFileToDocker(captor.capture());
+        verify(docFileService).sendFileToDocker(captor.capture());
         String caminho = captor.getValue().getPath().replace(File.separatorChar, '/');
         assertFalse(caminho.contains("null"));
         assertTrue(caminho.endsWith(ID_DOCUMENTACAO + ".pdf"));
@@ -450,9 +450,9 @@ public class DocumentacaoTest {
 
         documentacaoService.deleteListOfDocumentacao(ids, ID_DOC_INFO, ID_POLO);
 
-        verify(dockerService, times(1)).deleteFileFromDocker(anyString());
-        InOrder ordem = inOrder(dockerService, documentacaoRepository, docInfoService);
-        ordem.verify(dockerService).deleteFileFromDocker("1/2/10/" + idPdf + ".pdf");
+        verify(docFileService, times(1)).deleteFileFromDocker(anyString());
+        InOrder ordem = inOrder(docFileService, documentacaoRepository, docInfoService);
+        ordem.verify(docFileService).deleteFileFromDocker("1/2/10/" + idPdf + ".pdf");
         ordem.verify(documentacaoRepository).deleteAll(encontradas);
         ordem.verify(docInfoService).decrementDocInfoVersion(ID_DOC_INFO, ID_POLO);
         assertTrue(ids.isEmpty(), "Os ids apagados devem sair da lista recebida");
@@ -484,7 +484,7 @@ public class DocumentacaoTest {
 
         documentacaoService.deleteListOfDocumentacao(ids, ID_DOC_INFO, ID_POLO);
 
-        verifyNoInteractions(dockerService);
+        verifyNoInteractions(docFileService);
         verify(documentacaoRepository).deleteAll(List.<Documentacao>of());
         assertEquals(1, ids.size());
     }
