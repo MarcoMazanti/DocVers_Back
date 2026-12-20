@@ -16,8 +16,8 @@ public interface DocumentacaoRepository extends JpaRepository<Documentacao, UUID
     List<Documentacao> findAllByIdDocInfo(Long idDocInfo);
 
     @Query(value = "SELECT d.* FROM documentacao d " +
-            "INNER JOIN doc_info di ON d.idDocInfo = di.id " +
-            "WHERE d.id IN (:listId) AND di.id = :idDocInfo AND di.idInstituicao = :idInstituicao",
+            "INNER JOIN doc_info di ON d.id_doc_info = di.id " +
+            "WHERE d.id IN (:listId) AND di.id = :idDocInfo AND di.id_instituicao = :idInstituicao",
             nativeQuery = true)
     List<Documentacao> findAllByIdDocInfoAndIdEmpresaAndId(
             @Param("listId") List<UUID> listId,
@@ -26,8 +26,8 @@ public interface DocumentacaoRepository extends JpaRepository<Documentacao, UUID
     );
 
     @Query(value = "SELECT d.* FROM documentacao d " +
-            "INNER JOIN doc_info di ON d.idDocInfo = di.id " +
-            "WHERE di.id = :idDocInfo AND di.idInstituicao = :idInstituicao " +
+            "INNER JOIN doc_info di ON d.id_doc_info = di.id " +
+            "WHERE di.id = :idDocInfo AND di.id_instituicao = :idInstituicao " +
             "ORDER BY d.versao DESC LIMIT 1",
             nativeQuery = true)
     Optional<Documentacao> findLastVersionByIdDocInfoAndIdEmpresa(

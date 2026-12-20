@@ -24,9 +24,8 @@ O front-end está em [GDefalt/docvers](https://github.com/GDefalt/docvers).
 
 - Cadastro de Matrizes (ação interna) e de Polos.
 - Autenticação por `client_id` e `client_secret`, com geração de novas credenciais.
-- Login por CNPJ e senha, e redefinição de senha.
 - **DocInfo**: centro de informações de um documento (nome, versão máxima, visibilidade, tags).
-- **Documentação**: versões de um DocInfo, com texto (`REGISTRO_INTERNO`) ou arquivo (`WORD`, `EXCEL`, `PDF`, `TXT`).
+- **Documentação**: versões de um DocInfo, com texto (`REGISTRO_INTERNO`) ou arquivo (`WORD`, `EXCEL`, `PDF`).
 - **Tags** gerenciadas pela Matriz e usadas por seus Polos.
 - Regras de acesso entre Matriz, Polo e Polos irmãos.
 
@@ -55,17 +54,25 @@ src/main/java/tg/DocVers
 └── Service          # Regras de negócio
 ```
 
+## Executar com Docker
+
+1. Copie `../.env.example` para `../.env` e preencha os segredos.
+2. Na raiz do repositório, execute `docker compose up --build`.
+
+O Compose inicia a API, o PostgreSQL e dois volumes persistentes: `docvers-database` e `docvers-documents`. Os arquivos ficam em `/app/uploads` no contêiner e são configuráveis por `STORAGE_DIR`.
+
 ## Variáveis de ambiente
 
 Crie um arquivo `.env` na raiz do projeto (ele **não deve ser versionado**: confirme que está no `.gitignore`).
 
 ```env
-BANCO_URL=jdbc:postgresql://localhost:5432/docvers
+BANCO_URL=jdbc:postgresql://doc-vers-db:5432/documentacao
 BANCO_USERNAME=postgres
-BANCO_PASSWORD=sua_senha
+BANCO_PASSWORD=troque_esta_senha
 SERVER_PORT=8080
-INTERNAL_ID=id_interno_do_sistema
-INTERNAL_SECRET=segredo_interno_do_sistema
+INTERNAL_ID=id_interno_da_api_2
+INTERNAL_SECRET=segredo_interno_da_api_2
+STORAGE_DIR=/app/uploads
 ```
 
 | Variável | Obrigatória | Descrição |
@@ -76,80 +83,77 @@ INTERNAL_SECRET=segredo_interno_do_sistema
 | `SERVER_PORT` | Não | Porta HTTP (padrão `8080`) |
 | `INTERNAL_ID` | Sim | `client_id` das ações internas do sistema |
 | `INTERNAL_SECRET` | Sim | `client_secret` das ações internas do sistema |
+| `STORAGE_DIR` | Não | Diretório dos arquivos (padrão: `/app/uploads`) |
 
-## Autenticação
+`spring.jpa.open-in-view` está desativado. Esta API mantém `Instituicao` e `Contrato` compatíveis com a API de contas que compartilha o banco; o dono do schema deve ser definido antes de produção. Para esta entrega, a API de contas usa `ddl-auto=update`.
 
-Todas as rotas exigem dois headers:
+## Autenticação e contrato
+
+Todas as rotas, exceto as que são exclusivamente internas, usam os headers abaixo. A instituição autenticada é determinada no servidor; o navegador não informa o ID da instituição.
 
 | Header | Descrição |
 |---|---|
 | `client_id` | Identificador público da instituição |
-| `client_secret` | Segredo da instituição (guardado com hash BCrypt) |
+| `client_secret` | Segredo da instituição, armazenado como hash BCrypt |
 
-As credenciais de uma instituição são geradas em `POST /api/instituicao/reset/secret`. O segredo só é
-exibido nessa resposta, então guarde-o. A rota `POST /api/instituicao/create/matriz` aceita **somente**
-as credenciais internas (`INTERNAL_ID` e `INTERNAL_SECRET`).
+As credenciais de uma instituição são geradas em `POST /api/instituicao/reset/secret`. O segredo é exibido apenas nessa resposta, portanto deve ser guardado pelo cliente.
 
-Exemplo:
+O contrato da matriz precisa estar `ATIVO`, ou `CANCELADO` ainda dentro de `dataFim`; caso contrário a API devolve `403` com `code: CONTRATO_INATIVO`.
 
-```bash
-curl http://localhost:8080/api/docInfo/all \
-  -H "client_id: SEU_CLIENT_ID" \
-  -H "client_secret: SEU_CLIENT_SECRET"
-```
-
-O cliente **nunca envia o id da instituição**: ele é resolvido a partir das credenciais.
+As credenciais internas podem incluir `id_instituicao` para atuar em nome de uma instituição validada. Esse header deve ser inserido pela API 2 a partir da sessão dela, nunca repassado do navegador. Sem ele, a chamada é puramente interna (`idInstituicao=0`). A criação de matriz aceita somente as credenciais internas.
 
 ## Endpoints
 
-### Instituição - `/api/instituicao`
+### Instituição — `/api/instituicao`
 
 | Método | Rota | Descrição |
 |---|---|---|
 | GET | `/polo/{idAlvo}` | Consulta um Polo (somente a Matriz dele) |
 | POST | `/create` | Cria um Polo |
 | POST | `/create/matriz` | Cria uma Matriz (somente credenciais internas) |
-| POST | `/login` | Login por CNPJ e senha |
-| POST | `/reset/senha` | Redefine a senha |
 | POST | `/reset/secret` | Gera novas credenciais |
 
-### DocInfo - `/api/docInfo`
+### DocInfo — `/api/docInfo`
 
 | Método | Rota | Descrição |
 |---|---|---|
-| GET | `/all` | Lista os DocInfos da instituição |
+| GET | `/all` | Lista os DocInfos visíveis para a instituição |
 | GET | `/{idDoc}` | Consulta um DocInfo |
 | GET | `/{idDoc}/all` | DocInfo com todas as versões |
 | GET | `/{idDoc}/versao{versao}` | DocInfo com uma versão |
 | POST | `/create?nome=` | Cria um DocInfo |
-| PUT | `/update/{idDoc}?nome=` | Renomeia |
-| DELETE | `/{idDoc}` | Exclui o DocInfo e suas versões |
+| PUT | `/update/{idDoc}?nome=` | Renomeia (somente dono) |
+| DELETE | `/{idDoc}` | Exclui DocInfo, versões, tags e arquivos (somente dono) |
 
-### Documentação - `/api/documentacao`
+### Documentação — `/api/documentacao`
 
 | Método | Rota | Descrição |
 |---|---|---|
 | GET | `/{id}` | Consulta uma documentação |
 | GET | `/list/{idDocInfo}` | Lista as versões de um DocInfo |
-| GET | `/doc/{nomeArquivo}` | Baixa o arquivo (depende do Docker) |
+| GET | `/doc/{idArquivo}` | Baixa o arquivo pelo UUID da documentação |
 | POST | `/create/full` | Cria DocInfo e a primeira versão (`multipart/form-data`) |
 | POST | `/create` | Cria uma nova versão (`multipart/form-data`) |
-| DELETE | `/{idDocInfo}` | Exclui versões (corpo: lista de UUIDs) |
+| DELETE | `/{idDocInfo}` | Exclui versões (corpo: lista de UUIDs; somente dono) |
 
-### Tags - `/api/tags`
+O campo `arquivo` do multipart é opcional para `REGISTRO_INTERNO` e obrigatório para os demais tipos. O limite é 20 MB por arquivo e 25 MB por requisição. A extensão original é mantida no armazenamento.
+
+### Tags — `/api/tags`
 
 | Método | Rota | Descrição |
 |---|---|---|
-| GET | `/` | Lista as tags da instituição |
+| GET | `/` | Lista as tags disponíveis para a instituição |
 | GET | `/{id}` | Consulta uma tag |
-| GET | `/byDocInfo/{idDocInfo}` | Tags de um DocInfo |
+| GET | `/byDocInfo/{idDocInfo}` | Lista as tags de um DocInfo |
 | POST | `/` | Cria uma tag (somente Matriz) |
 | PUT | `/{id}/{tag}` | Altera o texto da tag (somente Matriz) |
-| DELETE | `/{id}` | Exclui a tag (somente Matriz) |
+| DELETE | `/{id}` | Exclui uma tag (somente Matriz) |
+| POST | `/attribute/{idTag}/docInfo/{idDocInfo}` | Atribui tag ao DocInfo proprietário |
+| DELETE | `/remove/{idTag}/docInfo/{idDocInfo}` | Remove tag do DocInfo proprietário |
 
 ## Formato das respostas
 
-Toda resposta com corpo usa o mesmo envelope:
+As respostas JSON da API usam o mesmo envelope:
 
 ```json
 {
@@ -178,23 +182,22 @@ Em erro, `success` é `false` e o detalhe vem em `errors`:
 
 | HTTP | Quando |
 |---|---|
-| 400 | Dados ausentes ou inválidos |
-| 401 | Credenciais inválidas ou regra de acesso violada |
+| 400 | Dados ausentes, UUID inválido ou requisição inválida |
+| 401 | Credenciais ausentes ou inválidas |
+| 403 | Contrato inativo ou acesso não autorizado |
 | 404 | Registro não encontrado |
+| 413 | Arquivo ou requisição acima do limite |
 | 500 | Erro ao tratar arquivo ou erro interno |
 
-## Testes
-
-Os testes unitários ficam em `src/test/java/tg/DocVers` e usam JUnit e Mockito, separados por service
-(`InstituicaoService`, `TagService`, `DocInfoService`, `DocumentacaoService`, `DocFileService`).
+O download de `/api/documentacao/doc/{idArquivo}` não recebe envelope: devolve o conteúdo binário com `Content-Type` e `Content-Disposition`. Falhas no interceptor de autenticação também retornam um corpo JSON direto, para o cliente distinguir `CREDENCIAL_INVALIDA` de `CONTRATO_INATIVO`.
 
 ## Estado do desenvolvimento
 
-- [x] Instituições, credenciais e login
+- [x] Instituições e credenciais
 - [x] DocInfo
 - [x] Tags
 - [X] Integração com o Docker (envio, download e exclusão de arquivos)
-- [x] Testes de interceptors e controllers
+- [x] Testes de regras de negócio e armazenamento
 
 ## Fluxo de branches
 
