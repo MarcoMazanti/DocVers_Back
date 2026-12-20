@@ -17,5 +17,14 @@ public interface DocInfoRepository extends JpaRepository<DocInfo, Long> {
             @Param("idInstituicao") Long idInstituicao
     );
 
-    Long id(Long id);
+    @Query(value = "SELECT " +
+            "   CASE" +
+            "       WHEN (di.idInstituicao = :idInstituicao OR di.idMatriz = :idInstituicao) THEN true" +
+            "       ELSE false" +
+            "   END " +
+            "FROM doc_info di " +
+            "WHERE di.id = :idDocInfo")
+    boolean canInstituicaoManipulateTagsOfThisDocInfo(
+            @Param("idDocInfo") Long idDocInfo,
+            @Param("idInstituicao") Long idInstituicao);
 }

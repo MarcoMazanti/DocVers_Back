@@ -13,10 +13,10 @@ import lombok.NoArgsConstructor;
 public class DocTags {
     @Id
     private int id;
-    private int idDocInfo;
+    private Long idDocInfo;
     private int idTag;
 
-    public DocTags(int idDocInfo, int idTag) {
+    public DocTags(Long idDocInfo, int idTag) {
         this.idDocInfo = idDocInfo;
         this.idTag = idTag;
     }
